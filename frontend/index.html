@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Lexis Academy — Hệ thống quản lý đào tạo, lớp học, LMS trực tuyến, chuyên cần và học phí cho trung tâm ngoại ngữ."
+    />
+    <meta name="theme-color" content="#f8fafc" />
+    <title>Lexis Academy | Hệ thống quản lý đào tạo ngoại ngữ</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (() => {
+        let preference = 'system'
+        let accent = 'blue'
+        try {
+          const stored = localStorage.getItem('kltn.ui-theme')
+          if (stored === 'light' || stored === 'dark' || stored === 'system') preference = stored
+          const storedAccent = localStorage.getItem('kltn.ui-accent')
+          if (storedAccent === 'blue' || storedAccent === 'teal' || storedAccent === 'violet') accent = storedAccent
+        } catch {}
+        const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+        const theme = preference === 'system' ? (systemDark ? 'dark' : 'light') : preference
+        document.documentElement.dataset.theme = theme
+        document.documentElement.dataset.themeMode = preference
+        document.documentElement.dataset.accent = accent
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

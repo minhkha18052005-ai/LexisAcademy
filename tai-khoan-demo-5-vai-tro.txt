@@ -1,0 +1,66 @@
+====================================================================
+LEXIS ACADEMY – CƠ SỞ TP.HCM | TÀI KHOẢN DEMO 5 VAI TRÒ (KLTN)
+====================================================================
+Địa chỉ cơ sở : 268 Lý Thường Kiệt, Phường 14, Quận 10, TP. Hồ Chí Minh
+Website       : http://127.0.0.1:5173/ (Công khai) | /login (Đăng nhập)
+API Backend   : http://localhost:3000/api
+Mật khẩu chung: LexisAcademy@2026
+
+--------------------------------------------------------------------
+1. TÀI KHOẢN ĐẠI DIỆN 5 VAI TRÒ (Tổng 56 tài khoản đã seed)
+--------------------------------------------------------------------
+[1] QUẢN TRỊ VIÊN (ADMIN - 2 tài khoản)
+    - admin@lexis.edu.vn          | Nguyễn Minh Quân (Quản trị hệ thống)
+    - giamdoc@lexis.edu.vn        | Trần Thị Phương Thảo (Giám đốc trung tâm)
+
+[2] NHÂN VIÊN ĐÀO TẠO (TRAINING_STAFF - 4 tài khoản)
+    - daotao@lexis.edu.vn         | Lê Hoàng Bảo Ngọc (Quản lý đào tạo)
+    - tuyensinh1@lexis.edu.vn     | Phạm Quốc Khánh (Tư vấn tuyển sinh)
+    - tuyensinh2@lexis.edu.vn     | Võ Thị Mỹ Linh (Tư vấn tuyển sinh)
+    - ketoan@lexis.edu.vn         | Đặng Thu Hương (Kế toán học phí)
+
+[3] GIÁO VIÊN (TEACHER - 8 tài khoản)
+    - gv.ielts1@lexis.edu.vn      | Nguyễn Thị Lan Anh (IELTS 8.5 - lớp IEL-FND-2601)
+    - gv.ielts2@lexis.edu.vn      | Trần Đức Minh (IELTS 8.0 - lớp IEL-INT-2601)
+    - gv.toeic1@lexis.edu.vn      | Lê Thanh Tùng (TOEIC - lớp TOE-700-2601)
+    - gv.giaotiep1@lexis.edu.vn   | Huỳnh Gia Bảo (Giao tiếp - lớp COM-B1-2601)
+    - gv.cambridge1@lexis.edu.vn  | Bùi Thị Thanh Xuân (Cambridge - lớp CAM-STA-2601)
+
+[4] HỌC VIÊN (STUDENT - 30 tài khoản)
+    - minhtri.sv@gmail.com        | Lê Minh Trí (Đang học IEL-FND-2601, đã hoàn thành IEL-PRE-2510, có chứng nhận & điểm)
+    - hoangnam.sv@gmail.com       | Nguyễn Hoàng Nam (Đang học COM-B1-2601 & TOE-700-2601)
+    - kimngan.sv@gmail.com        | Phạm Kim Ngân (Có lịch sử chuyển lớp, điểm danh cảnh báo, học bù đã hoàn thành)
+    - minhkhang.hs@gmail.com      | Nguyễn Minh Khang (Học sinh Cambridge Starters, liên kết phụ huynh)
+
+[5] PHỤ HUYNH / GIÁM HỘ (PARENT - 12 tài khoản)
+    - phuhuynh.hung@gmail.com     | Nguyễn Văn Hùng (Có 2 con: Nguyễn Minh Khang & Nguyễn Bảo Châu — test bộ chọn con)
+    - phuhuynh.hanh@gmail.com     | Trần Thị Hạnh (Có 2 con: Trần Gia Huy & Trần Như Ý)
+    - phuhuynh.tuan@gmail.com     | Lê Minh Tuấn (Con: Lê Anh Thư)
+
+--------------------------------------------------------------------
+2. MÃ CHỨNG NHẬN MẪU ĐỂ TRA CỨU CÔNG KHAI (/verify-certificate)
+--------------------------------------------------------------------
+    - LEX-2026-0001  (Lê Minh Trí – lớp Pre-IELTS 4.5 K10)
+    - LEX-2026-0002  (Phạm Kim Ngân – lớp Pre-IELTS 4.5 K10)
+    - LEX-2026-0003  (Võ Tuấn Anh – lớp Pre-IELTS 4.5 K10)
+    - LEX-2026-0005  (Nguyễn Trọng Nghĩa – lớp Giao tiếp A2 K10)
+    (Tổng 8 chứng nhận: LEX-2026-0001 đến LEX-2026-0008)
+
+--------------------------------------------------------------------
+3. KỊCH BẢN DEMO NHANH TRƯỚC HỘI ĐỒNG
+--------------------------------------------------------------------
+1) Website công khai (/):
+   - Xem 4 chương trình đào tạo, 14 khóa học, lịch khai giảng thật & cảm nhận học viên từ DB.
+   - Vào /verify-certificate nhập LEX-2026-0001 để xác minh chứng nhận thật.
+   - Gửi form Đăng ký tư vấn -> đăng nhập daotao@lexis.edu.vn mở Tuyển sinh để thấy hồ sơ mới ngay lập tức.
+2) Nhân viên đào tạo (daotao@lexis.edu.vn):
+   - Xem Tổng quan & việc chờ xử lý (đơn nghỉ, học bù, chuyển lớp, đề xuất đổi lịch giáo viên, hàng chờ lớp CAM-FLY-2602).
+   - Xem Đào tạo (4 chương trình, 14 khóa học, 12 lớp, 6 phòng P.101–P.302), Tài chính (học phí, ưu đãi, VNPAY Sandbox, công nợ).
+3) Giáo viên (gv.ielts1@lexis.edu.vn):
+   - Xem Lịch dạy, Hồ sơ lớp IEL-FND-2601, Điểm danh, Học liệu/Bài tập/Quiz & Chấm điểm.
+4) Học viên (minhtri.sv@gmail.com):
+   - Xem Tổng quan học tập, Lớp học & LMS (tài liệu, bài tập, làm Quiz), Học phí & Chứng nhận.
+5) Phụ huynh (phuhuynh.hung@gmail.com):
+   - Chuyển đổi giữa 2 con (Nguyễn Minh Khang / Nguyễn Bảo Châu) xem lịch học, chuyên cần, đơn xin nghỉ & học phí.
+6) Quản trị viên (admin@lexis.edu.vn):
+   - Xem Tổng quan điều hành, Quản lý 56 tài khoản, Báo cáo tổng hợp, Nhật ký thao tác (Audit Logs) & Kiểm tra dữ liệu.
