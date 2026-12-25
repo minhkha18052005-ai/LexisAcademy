@@ -3,11 +3,13 @@ import { getMyChildren, type ParentChild } from './parents'
 import {
   buildVietqrImageUrl,
   buildVietqrTransferInfo,
+  computeTuitionBreakdown,
   createPayment,
   createVnpayPayment,
   getVietqrConfig,
   getVnpayAvailability,
   reconcileVnpayPayment,
+  type TuitionBreakdown,
   type VietqrConfig,
   type VnpayBankCode,
 } from './payments'
@@ -35,12 +37,15 @@ const enrollmentLabels: Record<ParentChild['enrollments'][number]['status'], str
 }
 
 const paymentLabels: Record<ParentChild['enrollments'][number]['payments'][number]['status'], string> = {
-  PENDING: 'Chờ thanh toán tại trung tâm',
+  PENDING: 'Chờ thanh toán',
   SUCCESS: 'Đã thanh toán',
   FAILED: 'Thất bại',
   CANCELLED: 'Đã hủy',
   REFUNDED: 'Đã hoàn tiền',
 }
+
+const VNPAY_UNAVAILABLE_TOOLTIP =
+  'Cổng VNPAY Sandbox chưa được cấu hình biến môi trường trên máy chủ.'
 
 const attendanceLabels: Record<NonNullable<ParentChild['enrollments'][number]['attendanceRecords'][number]['status']>, string> = {
   PRESENT: 'Có mặt',
@@ -120,6 +125,33 @@ function ParentEnrollmentList({ child }: { child: ParentChild }) {
   )
 }
 
+function ParentBalanceStrip({ breakdown }: { breakdown: TuitionBreakdown }) {
+  return (
+    <dl className="payment-balance-strip" aria-label="Chi tiết công nợ học phí">
+      <div className="payment-balance-item">
+        <dt>Học phí gốc</dt>
+        <dd>{formatMoney(breakdown.baseTuition, 'VND')}</dd>
+      </div>
+      <div className="payment-balance-item">
+        <dt>Ưu đãi / Điều chỉnh</dt>
+        <dd>
+          {breakdown.adjustmentTotal === 0
+            ? '0 ₫'
+            : `${breakdown.adjustmentTotal > 0 ? '+' : ''}${formatMoney(breakdown.adjustmentTotal, 'VND')}`}
+        </dd>
+      </div>
+      <div className="payment-balance-item">
+        <dt>Đã thanh toán</dt>
+        <dd>{formatMoney(breakdown.paidAmount, 'VND')}</dd>
+      </div>
+      <div className="payment-balance-item payment-balance-remaining">
+        <dt>Còn phải đóng</dt>
+        <dd>{formatMoney(breakdown.remainingAmount, 'VND')}</dd>
+      </div>
+    </dl>
+  )
+}
+
 function ParentPaymentList({
   child,
   vnpayAvailable,
@@ -145,11 +177,16 @@ function ParentPaymentList({
     enrollment,
     payment,
   })))
-  const payableEnrollments = child.enrollments.filter((enrollment) =>
-    enrollment.status === 'CONFIRMED' && !enrollment.payments.some((payment) =>
-      payment.status === 'PENDING' || payment.status === 'SUCCESS',
-    ),
-  )
+  const payableEnrollments = child.enrollments.filter((enrollment) => {
+    const breakdown = computeTuitionBreakdown(enrollment, enrollment.payments)
+    if (breakdown && breakdown.remainingAmount <= 0) return false
+    return (
+      enrollment.status === 'CONFIRMED' &&
+      !enrollment.payments.some(
+        (payment) => payment.status === 'PENDING' || payment.status === 'SUCCESS',
+      )
+    )
+  })
 
   if (rows.length === 0 && payableEnrollments.length === 0) {
     return <p className="enrollments-message">Chưa có phiếu học phí nào cho học viên này.</p>
@@ -157,42 +194,48 @@ function ParentPaymentList({
 
   return (
     <>
-      {(vnpayAvailable || vietqrEnabled) && payableEnrollments.length > 0 && (
+      {payableEnrollments.length > 0 && (
         <ul className="enrollment-list parent-enrollment-list">
-          {payableEnrollments.map((enrollment) => (
+          {payableEnrollments.map((enrollment) => {
+            const breakdown = computeTuitionBreakdown(enrollment, enrollment.payments)
+            return (
             <li className="enrollment-item" key={enrollment.id}>
               <p className="enrollment-course-code">{enrollment.trainingClass.course.code} · {enrollment.trainingClass.code}</p>
               <h4>{enrollment.trainingClass.name}</h4>
               <p className="enrollment-class">{enrollment.trainingClass.course.name}</p>
+              {breakdown && <ParentBalanceStrip breakdown={breakdown} />}
               <div className="payment-action-row">
                 {vietqrEnabled && (
                   <button
                     className="primary-button enroll-button"
                     type="button"
-                    disabled={busyEnrollmentId !== ''}
+                    disabled={busyEnrollmentId !== '' || busyPaymentId !== ''}
                     onClick={() => onCreateVietqr(child, enrollment)}
                   >
                     {busyEnrollmentId === enrollment.id ? 'Đang tạo mã QR…' : 'Thanh toán bằng mã VietQR'}
                   </button>
                 )}
-                {vnpayAvailable && (
-                  <button
-                    className="secondary-button enroll-button"
-                    type="button"
-                    disabled={busyEnrollmentId !== ''}
-                    onClick={() => onPay(enrollment.id)}
-                  >
-                    {busyEnrollmentId === enrollment.id ? 'Đang kết nối VNPAY…' : 'Thanh toán học phí qua VNPAY Sandbox'}
-                  </button>
-                )}
+                <button
+                  className="secondary-button enroll-button"
+                  type="button"
+                  disabled={!vnpayAvailable || busyEnrollmentId !== '' || busyPaymentId !== ''}
+                  title={!vnpayAvailable ? VNPAY_UNAVAILABLE_TOOLTIP : undefined}
+                  onClick={() => onPay(enrollment.id)}
+                >
+                  {busyEnrollmentId === enrollment.id ? 'Đang kết nối VNPAY…' : 'Thanh toán qua VNPAY Sandbox'}
+                </button>
               </div>
             </li>
-          ))}
+            )
+          })}
         </ul>
       )}
       {rows.length > 0 && (
         <ul className="enrollment-list parent-enrollment-list">
-          {rows.map(({ enrollment, payment }) => (
+          {rows.map(({ enrollment, payment }) => {
+            const breakdown = computeTuitionBreakdown(enrollment, enrollment.payments)
+            const canStillPay = breakdown === null || breakdown.remainingAmount > 0
+            return (
             <li className="enrollment-item" key={payment.id}>
               <div className="enrollment-item-heading">
                 <div>
@@ -208,16 +251,18 @@ function ParentPaymentList({
                 </span>
               </div>
               <p className="enrollment-class">{enrollment.trainingClass.course.name}</p>
-              <p className="enrollment-dates">Số tiền: {formatMoney(payment.amount, payment.currency)}</p>
+              {breakdown && <ParentBalanceStrip breakdown={breakdown} />}
+              <p className="enrollment-dates">Số tiền phiếu: {formatMoney(payment.amount, payment.currency)}</p>
               <p className="enrollment-dates">Tạo ngày: {formatDate(payment.createdAt)}</p>
               {payment.paidAt && (
                 <p className="enrollment-dates">Đã thu ngày: {formatDate(payment.paidAt)}</p>
               )}
               <div className="payment-action-row">
-                {vietqrEnabled && payment.provider !== 'VNPAY' && payment.status === 'PENDING' && (
+                {vietqrEnabled && payment.provider !== 'VNPAY' && payment.status === 'PENDING' && canStillPay && (
                   <button
                     className="primary-button enroll-button"
                     type="button"
+                    disabled={busyEnrollmentId !== '' || busyPaymentId !== ''}
                     onClick={() =>
                       onOpenVietqr({
                         childName: child.fullName,
@@ -230,14 +275,25 @@ function ParentPaymentList({
                       })
                     }
                   >
-                    Thanh toán bằng mã VietQR
+                    Hiện mã VietQR
+                  </button>
+                )}
+                {payment.provider !== 'VNPAY' && payment.status === 'PENDING' && canStillPay && (
+                  <button
+                    className="secondary-button enroll-button"
+                    type="button"
+                    disabled={!vnpayAvailable || busyEnrollmentId !== '' || busyPaymentId !== ''}
+                    title={!vnpayAvailable ? VNPAY_UNAVAILABLE_TOOLTIP : undefined}
+                    onClick={() => onPay(enrollment.id)}
+                  >
+                    {busyEnrollmentId === enrollment.id ? 'Đang kết nối VNPAY…' : 'Thanh toán qua VNPAY Sandbox'}
                   </button>
                 )}
                 {vnpayAvailable && payment.provider === 'VNPAY' && payment.status === 'PENDING' && (
                   <button
                     className="secondary-button enroll-button"
                     type="button"
-                    disabled={busyPaymentId !== ''}
+                    disabled={busyPaymentId !== '' || busyEnrollmentId !== ''}
                     onClick={() => onReconcile(payment.id)}
                   >
                     {busyPaymentId === payment.id ? 'Đang đối soát…' : 'Kiểm tra trạng thái VNPAY'}
@@ -245,7 +301,8 @@ function ParentPaymentList({
                 )}
               </div>
             </li>
-          ))}
+            )
+          })}
         </ul>
       )}
     </>

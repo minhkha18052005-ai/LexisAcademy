@@ -487,6 +487,10 @@ export class EnrollmentsService {
       where: { studentId },
       orderBy: { enrolledAt: 'desc' },
       include: {
+        tuitionAdjustments: {
+          orderBy: { createdAt: 'desc' },
+          select: { id: true, kind: true, amount: true, reason: true },
+        },
         trainingClass: {
           include: {
             course: {

@@ -14,6 +14,13 @@ export type ParentChild = StudentOption & {
     id: string
     status: 'PENDING' | 'WAITLISTED' | 'CONFIRMED' | 'CANCELLED' | 'COMPLETED' | 'TRANSFERRED'
     enrolledAt: string
+    tuitionAtEnrollment?: string | number | null
+    tuitionAdjustments?: {
+      id: string
+      kind: string
+      amount: string | number
+      reason?: string
+    }[]
     trainingClass: {
       id: string
       code: string

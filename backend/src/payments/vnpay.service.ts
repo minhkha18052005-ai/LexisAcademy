@@ -99,6 +99,22 @@ export class VnpayService {
               );
             }
 
+            const tuitionDue = requireTuitionAmount(enrollment);
+            const paidAggregate = await transaction.payment.aggregate({
+              where: {
+                enrollmentId: enrollment.id,
+                status: PaymentStatus.SUCCESS,
+              },
+              _sum: { amount: true },
+            });
+            const paidTotal = new Prisma.Decimal(
+              paidAggregate._sum.amount?.toString() ?? '0',
+            );
+            const remainingAmount = tuitionDue.minus(paidTotal);
+            if (remainingAmount.lte(0)) {
+              throw new ConflictException('Đăng ký này đã được thanh toán');
+            }
+
             const existingPayment = await transaction.payment.findFirst({
               where: {
                 enrollmentId: enrollment.id,
@@ -114,16 +130,21 @@ export class VnpayService {
                 'Giao dịch VNPAY trước đó vẫn đang được đối soát. Hãy kiểm tra trạng thái trước khi thử lại.',
               );
             }
-            if (existingPayment) {
-              throw new ConflictException(
-                'Đăng ký này đã có phiếu thanh toán tại trung tâm đang chờ ghi nhận',
-              );
+            if (existingPayment && existingPayment.status === PaymentStatus.PENDING) {
+              await transaction.payment.updateMany({
+                where: {
+                  id: existingPayment.id,
+                  status: PaymentStatus.PENDING,
+                  provider: { not: 'VNPAY' },
+                },
+                data: { status: PaymentStatus.CANCELLED },
+              });
             }
 
             return transaction.payment.create({
               data: {
                 enrollmentId: enrollment.id,
-                amount: requireTuitionAmount(enrollment),
+                amount: remainingAmount,
                 provider: 'VNPAY',
               },
             });

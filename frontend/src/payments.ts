@@ -397,3 +397,46 @@ export async function recordOfflinePayment(
     )
   }
 }
+
+export type TuitionBreakdown = {
+  baseTuition: number
+  adjustmentTotal: number
+  paidAmount: number
+  remainingAmount: number
+}
+
+export function computeTuitionBreakdown(
+  enrollment: {
+    tuitionAtEnrollment?: string | number | null
+    tuitionAdjustments?: { amount: string | number }[]
+  } | null | undefined,
+  enrollmentPayments: { amount: string | number; status: string }[],
+): TuitionBreakdown | null {
+  if (!enrollment || enrollment.tuitionAtEnrollment == null) return null
+  const baseTuition = Number(enrollment.tuitionAtEnrollment)
+  if (!Number.isFinite(baseTuition)) return null
+
+  const adjustmentTotal = (enrollment.tuitionAdjustments ?? []).reduce(
+    (sum, item) => {
+      const value = Number(item.amount)
+      return Number.isFinite(value) ? sum + value : sum
+    },
+    0,
+  )
+
+  const paidAmount = enrollmentPayments.reduce((sum, payment) => {
+    if (payment.status !== 'SUCCESS') return sum
+    const value = Number(payment.amount)
+    return Number.isFinite(value) ? sum + value : sum
+  }, 0)
+
+  const finalTuition = Math.max(0, baseTuition + adjustmentTotal)
+  const remainingAmount = Math.max(0, finalTuition - paidAmount)
+
+  return {
+    baseTuition,
+    adjustmentTotal,
+    paidAmount,
+    remainingAmount,
+  }
+}

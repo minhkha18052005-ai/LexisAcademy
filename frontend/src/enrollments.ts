@@ -11,6 +11,13 @@ export type MyEnrollment = {
   id: string
   status: EnrollmentStatus
   enrolledAt: string
+  tuitionAtEnrollment?: string | number | null
+  tuitionAdjustments?: {
+    id: string
+    kind: string
+    amount: string | number
+    reason?: string
+  }[]
   trainingClass: {
     id: string
     code: string

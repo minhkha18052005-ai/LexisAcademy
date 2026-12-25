@@ -21,6 +21,16 @@ export class ParentsService {
                 id: true,
                 status: true,
                 enrolledAt: true,
+                tuitionAtEnrollment: true,
+                tuitionAdjustments: {
+                  orderBy: { createdAt: 'desc' },
+                  select: {
+                    id: true,
+                    kind: true,
+                    amount: true,
+                    reason: true,
+                  },
+                },
                 trainingClass: {
                   select: {
                     id: true,

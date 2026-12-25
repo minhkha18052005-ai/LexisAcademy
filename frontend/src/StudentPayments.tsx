@@ -3,6 +3,7 @@ import { getMyEnrollments, type MyEnrollment } from './enrollments'
 import {
   buildVietqrImageUrl,
   buildVietqrTransferInfo,
+  computeTuitionBreakdown,
   createPayment,
   createVnpayPayment,
   getMyPayments,
@@ -10,17 +11,52 @@ import {
   getVnpayAvailability,
   reconcileVnpayPayment,
   type StudentPayment,
+  type TuitionBreakdown,
   type VietqrConfig,
   type VnpayBankCode,
 } from './payments'
 
 const paymentStatusLabels = {
-  PENDING: 'Chờ thanh toán tại trung tâm',
+  PENDING: 'Chờ thanh toán',
   SUCCESS: 'Đã thanh toán',
   FAILED: 'Thanh toán thất bại',
   CANCELLED: 'Đã hủy',
   REFUNDED: 'Đã hoàn tiền',
 } as const
+
+const VNPAY_UNAVAILABLE_TOOLTIP =
+  'Cổng VNPAY Sandbox chưa được cấu hình biến môi trường trên máy chủ.'
+
+function formatVnd(amount: number) {
+  return `${new Intl.NumberFormat('vi-VN').format(Math.round(amount))} VND`
+}
+
+function TuitionBalanceStrip({ breakdown }: { breakdown: TuitionBreakdown }) {
+  return (
+    <dl className="payment-balance-strip" aria-label="Chi tiết công nợ học phí">
+      <div className="payment-balance-item">
+        <dt>Học phí gốc</dt>
+        <dd>{formatVnd(breakdown.baseTuition)}</dd>
+      </div>
+      <div className="payment-balance-item">
+        <dt>Ưu đãi / Điều chỉnh</dt>
+        <dd>
+          {breakdown.adjustmentTotal === 0
+            ? '0 VND'
+            : `${breakdown.adjustmentTotal > 0 ? '+' : ''}${formatVnd(breakdown.adjustmentTotal)}`}
+        </dd>
+      </div>
+      <div className="payment-balance-item">
+        <dt>Đã thanh toán</dt>
+        <dd>{formatVnd(breakdown.paidAmount)}</dd>
+      </div>
+      <div className="payment-balance-item payment-balance-remaining">
+        <dt>Còn phải đóng</dt>
+        <dd>{formatVnd(breakdown.remainingAmount)}</dd>
+      </div>
+    </dl>
+  )
+}
 
 function formatAmount(amount: string, currency: string) {
   const value = Number(amount)
@@ -162,12 +198,12 @@ export default function StudentPayments({
     }
   }
 
-  async function handleVnpayPayment(enrollment: MyEnrollment, bankCode?: VnpayBankCode) {
-    setBusyEnrollmentId(enrollment.id)
+  async function handleVnpayPayment(enrollmentId: string, bankCode?: VnpayBankCode) {
+    setBusyEnrollmentId(enrollmentId)
     setError('')
     setNotice('')
     try {
-      const result = await createVnpayPayment(accessToken, enrollment.id, bankCode)
+      const result = await createVnpayPayment(accessToken, enrollmentId, bankCode)
       window.location.assign(result.paymentUrl)
     } catch (caughtError: unknown) {
       setError(
@@ -206,12 +242,19 @@ export default function StudentPayments({
     }
   }
 
+  const enrollmentById = new Map(
+    enrollments.map((enrollment) => [enrollment.id, enrollment]),
+  )
+
   const payableEnrollments = enrollments.filter((enrollment) => {
-    const hasOpenOrSuccessfulPayment = payments.some(
-      (payment) =>
-        payment.enrollment.id === enrollment.id &&
-        (payment.status === 'PENDING' || payment.status === 'SUCCESS'),
+    const enrollmentPayments = payments.filter(
+      (payment) => payment.enrollment.id === enrollment.id,
     )
+    const hasOpenOrSuccessfulPayment = enrollmentPayments.some(
+      (payment) => payment.status === 'PENDING' || payment.status === 'SUCCESS',
+    )
+    const breakdown = computeTuitionBreakdown(enrollment, enrollmentPayments)
+    if (breakdown && breakdown.remainingAmount <= 0) return false
 
     return enrollment.status === 'CONFIRMED' && !hasOpenOrSuccessfulPayment
   })
@@ -245,7 +288,12 @@ export default function StudentPayments({
         <>
           {payableEnrollments.length > 0 && (
             <ul className="enrollment-list">
-              {payableEnrollments.map((enrollment) => (
+              {payableEnrollments.map((enrollment) => {
+                const breakdown = computeTuitionBreakdown(
+                  enrollment,
+                  payments.filter((payment) => payment.enrollment.id === enrollment.id),
+                )
+                return (
                 <li className="enrollment-item" key={enrollment.id}>
                   <p className="enrollment-course-code">
                     {enrollment.trainingClass.course.code} ·{' '}
@@ -255,11 +303,12 @@ export default function StudentPayments({
                   <p className="enrollment-class">
                     Lớp {enrollment.trainingClass.name}
                   </p>
+                  {breakdown && <TuitionBalanceStrip breakdown={breakdown} />}
                   <div className="payment-action-row">
                     <button
                       className="primary-button enroll-button"
                       type="button"
-                      disabled={busyEnrollmentId !== ''}
+                      disabled={busyEnrollmentId !== '' || busyPaymentId !== ''}
                       onClick={() => handleOfflinePayment(enrollment, false)}
                     >
                       {busyEnrollmentId === enrollment.id
@@ -270,7 +319,7 @@ export default function StudentPayments({
                       <button
                         className="secondary-button enroll-button"
                         type="button"
-                        disabled={busyEnrollmentId !== ''}
+                        disabled={busyEnrollmentId !== '' || busyPaymentId !== ''}
                         onClick={() => handleOfflinePayment(enrollment, true)}
                       >
                         {busyEnrollmentId === enrollment.id
@@ -278,27 +327,38 @@ export default function StudentPayments({
                           : 'Chuyển khoản VietQR'}
                       </button>
                     )}
-                    {vnpayAvailable && (
-                      <button
-                        className="secondary-button enroll-button"
-                        type="button"
-                        disabled={busyEnrollmentId !== ''}
-                        onClick={() => handleVnpayPayment(enrollment)}
-                      >
-                        {busyEnrollmentId === enrollment.id
-                          ? 'Đang kết nối VNPAY…'
-                          : 'Thanh toán qua VNPAY Sandbox'}
-                      </button>
-                    )}
+                    <button
+                      className="secondary-button enroll-button"
+                      type="button"
+                      disabled={!vnpayAvailable || busyEnrollmentId !== '' || busyPaymentId !== ''}
+                      title={!vnpayAvailable ? VNPAY_UNAVAILABLE_TOOLTIP : undefined}
+                      onClick={() => handleVnpayPayment(enrollment.id)}
+                    >
+                      {busyEnrollmentId === enrollment.id
+                        ? 'Đang kết nối VNPAY…'
+                        : 'Thanh toán qua VNPAY Sandbox'}
+                    </button>
                   </div>
                 </li>
-              ))}
+                )
+              })}
             </ul>
           )}
 
           {payments.length > 0 ? (
             <ul className="enrollment-list">
-              {payments.map((payment) => (
+              {payments.map((payment) => {
+                const matchedEnrollment = enrollmentById.get(payment.enrollment.id)
+                const enrollmentPayments = payments.filter(
+                  (item) => item.enrollment.id === payment.enrollment.id,
+                )
+                const breakdown = computeTuitionBreakdown(
+                  matchedEnrollment,
+                  enrollmentPayments,
+                )
+                const canStillPay =
+                  breakdown === null || breakdown.remainingAmount > 0
+                return (
                 <li className="enrollment-item" key={payment.id}>
                   <div className="enrollment-item-heading">
                     <div>
@@ -319,8 +379,9 @@ export default function StudentPayments({
                   <p className="enrollment-class">
                     Lớp {payment.enrollment.trainingClass.name}
                   </p>
+                  {breakdown && <TuitionBalanceStrip breakdown={breakdown} />}
                   <p className="enrollment-dates">
-                    Số tiền: {formatAmount(payment.amount, payment.currency)}
+                    Số tiền phiếu: {formatAmount(payment.amount, payment.currency)}
                   </p>
                   <p className="enrollment-dates">
                     Tạo ngày: {formatDate(payment.createdAt)}
@@ -328,13 +389,30 @@ export default function StudentPayments({
                   <div className="payment-action-row">
                     {vietqrConfig.enabled &&
                       payment.provider !== 'VNPAY' &&
-                      payment.status === 'PENDING' && (
+                      payment.status === 'PENDING' &&
+                      canStillPay && (
                         <button
                           className="primary-button enroll-button"
                           type="button"
+                          disabled={busyEnrollmentId !== '' || busyPaymentId !== ''}
                           onClick={() => setActiveVietqrPayment(payment)}
                         >
                           Hiện mã VietQR
+                        </button>
+                      )}
+                    {payment.provider !== 'VNPAY' &&
+                      payment.status === 'PENDING' &&
+                      canStillPay && (
+                        <button
+                          className="secondary-button enroll-button"
+                          type="button"
+                          disabled={!vnpayAvailable || busyEnrollmentId !== '' || busyPaymentId !== ''}
+                          title={!vnpayAvailable ? VNPAY_UNAVAILABLE_TOOLTIP : undefined}
+                          onClick={() => handleVnpayPayment(payment.enrollment.id)}
+                        >
+                          {busyEnrollmentId === payment.enrollment.id
+                            ? 'Đang kết nối VNPAY…'
+                            : 'Thanh toán qua VNPAY Sandbox'}
                         </button>
                       )}
                     {vnpayAvailable &&
@@ -343,7 +421,7 @@ export default function StudentPayments({
                         <button
                           className="secondary-button enroll-button"
                           type="button"
-                          disabled={busyPaymentId !== ''}
+                          disabled={busyPaymentId !== '' || busyEnrollmentId !== ''}
                           onClick={() => handleReconcile(payment.id)}
                         >
                           {busyPaymentId === payment.id
@@ -353,7 +431,8 @@ export default function StudentPayments({
                       )}
                   </div>
                 </li>
-              ))}
+                )
+              })}
             </ul>
           ) : payableEnrollments.length === 0 ? (
             <p className="enrollments-message">
