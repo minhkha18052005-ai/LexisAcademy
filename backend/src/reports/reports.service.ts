@@ -585,7 +585,7 @@ export class ReportsService {
     const endExclusive = new Date(endAt.getTime() + 24 * 60 * 60 * 1000);
     const payments = await this.prisma.payment.findMany({
       where: {
-        provider: { in: ['OFFLINE', 'VNPAY'] },
+        provider: { in: ['OFFLINE', 'CASH', 'BANK_TRANSFER', 'VNPAY'] },
         status: PaymentStatus.SUCCESS,
         paidAt: { gte: startAt, lt: endExclusive },
       },

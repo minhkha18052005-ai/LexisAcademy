@@ -21,6 +21,8 @@ import { AdjustTuitionDto } from './dto/adjust-tuition.dto';
 import { PendingOfflinePaymentsQueryDto } from './dto/pending-offline-payments-query.dto';
 import { VnpayPaymentsQueryDto } from './dto/vnpay-payments-query.dto';
 
+const OFFLINE_PAYMENT_PROVIDERS = ['OFFLINE', 'CASH', 'BANK_TRANSFER'] as const;
+
 @Injectable()
 export class PaymentsService {
   constructor(
@@ -142,7 +144,7 @@ export class PaymentsService {
     return this.prisma.payment.findMany({
       where: {
         status: PaymentStatus.PENDING,
-        provider: 'OFFLINE',
+        provider: { in: [...OFFLINE_PAYMENT_PROVIDERS] },
       },
       orderBy: { createdAt: 'asc' },
       include: {
@@ -216,7 +218,7 @@ export class PaymentsService {
     const createdAt = this.getCreatedAtFilter(query.createdFrom, query.createdTo);
     const where: Prisma.PaymentWhereInput = {
       status: PaymentStatus.PENDING,
-      provider: 'OFFLINE',
+      provider: { in: [...OFFLINE_PAYMENT_PROVIDERS] },
       ...(createdAt && { createdAt }),
       ...(query.q && {
         enrollment: {
@@ -331,7 +333,7 @@ export class PaymentsService {
     }
 
     if (
-      payment.provider !== 'OFFLINE' ||
+      !OFFLINE_PAYMENT_PROVIDERS.includes(payment.provider as (typeof OFFLINE_PAYMENT_PROVIDERS)[number]) ||
       payment.status !== PaymentStatus.PENDING
     ) {
       throw new BadRequestException(
@@ -342,7 +344,7 @@ export class PaymentsService {
     const result = await this.prisma.payment.updateMany({
       where: {
         id,
-        provider: 'OFFLINE',
+        provider: { in: [...OFFLINE_PAYMENT_PROVIDERS] },
         status: PaymentStatus.PENDING,
       },
       data: {
