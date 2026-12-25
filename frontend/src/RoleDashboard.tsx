@@ -10,7 +10,6 @@ import {
   StackedBarChart,
   UserAvatar,
 } from './components/ui/Charts'
-import { getCourseVisual } from './components/ui/courseVisuals'
 import { getMyEnrollments, getPendingEnrollmentPage, type MyEnrollment, type PendingEnrollment } from './enrollments'
 import { getStudentLearning, getTeacherLearning, type LearnerClass, type TeacherLearningClass } from './learning'
 import { getMyChildren, type ParentChild } from './parents'
@@ -720,15 +719,11 @@ export default function RoleDashboard({ accessToken, role, onNavigate }: RoleDas
               </div>
               <div className="v2-student-dash-grid">
                 {studentClasses.map((enr) => {
-                  const visual = getCourseVisual(enr.trainingClass.course)
                   const lmsMatch = studentLearning.find((l) => l.enrollmentId === enr.id)
                   const pub = lmsMatch ? lmsMatch.progress.assignments.publishedCount + lmsMatch.progress.quizzes.publishedCount : 0
                   const sub = lmsMatch ? lmsMatch.progress.assignments.submittedCount + lmsMatch.progress.quizzes.submittedCount : 0
                   return (
                     <article className="v2-student-dash-card" key={enr.id}>
-                      <div className="v2-student-dash-cover">
-                        <img src={visual.src} alt={visual.alt} width={visual.width} height={visual.height} loading="lazy" decoding="async" />
-                      </div>
                       <div className="v2-student-dash-body">
                         <span className="code-pill">{enr.trainingClass.code}</span>
                         <h4>{enr.trainingClass.course.name}</h4>

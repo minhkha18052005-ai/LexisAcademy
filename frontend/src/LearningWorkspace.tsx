@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { getCourseVisual } from './components/ui/courseVisuals'
 import { EmptyState } from './components/ui/EmptyState'
 import { saveAssessmentResult } from './grades'
 import {
@@ -572,24 +571,8 @@ function LearnerClasses({ accessToken, role, classes, studentName, onSubmitted }
       ) : (
         <ul className="enrollment-list">
           {classes.map((classInfo) => {
-            const visual = getCourseVisual(classInfo.trainingClass.course)
             return (
             <li className="enrollment-item v2-lms-class-card v2-scroll-reveal" key={`${studentName ?? ''}:${classInfo.enrollmentId}`}>
-              <div className="v2-lms-cover v2-image-mask-reveal">
-                <img
-                  src={visual.src}
-                  alt={visual.alt}
-                  width={visual.width}
-                  height={visual.height}
-                  loading="lazy"
-                  decoding="async"
-                  className="v2-parallax-media"
-                />
-                <div className="v2-lms-cover-overlay">
-                  <span>{classInfo.trainingClass.course.code} · {classInfo.trainingClass.code}</span>
-                  <strong>{classInfo.trainingClass.course.name}</strong>
-                </div>
-              </div>
               {studentName && <p className="eyebrow">HỌC VIÊN · {studentName}</p>}
               <div className="enrollment-item-heading"><div><p className="enrollment-course-code">{classInfo.trainingClass.course.code} · {classInfo.trainingClass.code}</p><h3>{classInfo.trainingClass.name}</h3></div><span className="enrollment-count">{classInfo.assignments.length} bài tập</span></div>
               <p className="enrollment-class">{classInfo.trainingClass.course.name}</p>

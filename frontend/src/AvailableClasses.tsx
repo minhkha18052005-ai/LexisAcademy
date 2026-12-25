@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { getCourseVisual } from './components/ui/courseVisuals'
 import { EmptyState } from './components/ui/EmptyState'
 import {
   getMyEnrollments,
@@ -177,23 +176,8 @@ export default function AvailableClasses({
           ) : (
         <ul className="enrollment-list v2-course-card-grid">
           {filteredClasses.map((trainingClass) => {
-            const visual = getCourseVisual(trainingClass.course)
             return (
             <li className="enrollment-item v2-course-card v2-scroll-reveal" key={trainingClass.id}>
-              <div className="v2-course-cover v2-image-mask-reveal">
-                <img
-                  src={visual.src}
-                  alt={visual.alt}
-                  width={visual.width}
-                  height={visual.height}
-                  loading="lazy"
-                  decoding="async"
-                  className="v2-course-cover-img v2-parallax-media"
-                />
-                {trainingClass.course.level && (
-                  <span className="v2-course-level-pill">{trainingClass.course.level}</span>
-                )}
-              </div>
               <div className="v2-course-card-body">
               <p className="enrollment-course-code">
                 {trainingClass.course.code}
