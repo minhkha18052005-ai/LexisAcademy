@@ -20,6 +20,12 @@ export class AttendanceRecordInputDto {
   status!: AttendanceStatus;
 }
 
+export class UpdateSingleAttendanceRecordDto {
+  @ApiProperty({ enum: AttendanceStatus })
+  @IsEnum(AttendanceStatus)
+  status!: AttendanceStatus;
+}
+
 export class SaveAttendanceRecordsDto {
   @ApiProperty({ type: [AttendanceRecordInputDto] })
   @IsArray()

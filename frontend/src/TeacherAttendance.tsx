@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import {
+  closeSessionCheckIn,
   createClassAttendanceSession,
   getClassAttendanceSessions,
   getClassAttendanceWarnings,
   getSessionCheckInCode,
+  openSessionCheckIn,
   saveClassAttendance,
+  updateSingleAttendanceRecord,
   type AttendanceStatus,
   type ClassAttendanceSession,
   type ClassAttendanceWarnings,
@@ -52,6 +55,13 @@ function formatCodeDisplay(code: string) {
   return code.length === 6 ? `${code.slice(0, 3)} ${code.slice(3)}` : code
 }
 
+function formatCountdown(seconds: number) {
+  const safe = Math.max(0, Math.floor(seconds))
+  const m = Math.floor(safe / 60)
+  const s = safe % 60
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+}
+
 export default function TeacherAttendance({
   accessToken,
   classId,
@@ -77,10 +87,13 @@ export default function TeacherAttendance({
   const [sessionDate, setSessionDate] = useState(getLocalDateInputValue())
   const [topic, setTopic] = useState('')
   const [showCreateForm, setShowCreateForm] = useState(false)
-  const [showQrPanel, setShowQrPanel] = useState(false)
   const [qrData, setQrData] = useState<SessionCheckInCode | null>(null)
-  const [remainingSeconds, setRemainingSeconds] = useState(60)
+  const [remainingSeconds, setRemainingSeconds] = useState(0)
+  const [onTimeRemainingSeconds, setOnTimeRemainingSeconds] = useState(0)
   const [qrError, setQrError] = useState('')
+  const [isOpeningCheckIn, setIsOpeningCheckIn] = useState(false)
+  const [isClosingCheckIn, setIsClosingCheckIn] = useState(false)
+  const [busyEnrollmentId, setBusyEnrollmentId] = useState('')
   const [copiedCode, setCopiedCode] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [isCreating, setIsCreating] = useState(false)
@@ -137,63 +150,71 @@ export default function TeacherAttendance({
     return () => { isActive = false }
   }, [accessToken, classId, warningsRefreshKey])
 
-  // Live 60-second auto-rotating QR & 6-digit code (drift-free using server expiresAt)
-  const fetchQrCode = useCallback(async (sessionId: string) => {
+  const selectedSession =
+    sessions.find((session) => session.id === selectedSessionId) ?? null
+  const isCheckInOpen = selectedSession?.checkInStatus === 'OPEN'
+
+  const fetchActiveQr = useCallback(async (sessionId: string) => {
     setQrError('')
     try {
       const data = await getSessionCheckInCode(accessToken, sessionId)
       setQrData(data)
       setRemainingSeconds(data.remainingSeconds)
+      setOnTimeRemainingSeconds(data.onTimeRemainingSeconds)
     } catch (caught) {
-      setQrError(caught instanceof Error ? caught.message : 'Không thể tạo mã điểm danh')
+      setQrData(null)
+      setQrError(caught instanceof Error ? caught.message : 'Không thể tải thông tin phiên điểm danh')
     }
   }, [accessToken])
 
   useEffect(() => {
-    if (!showQrPanel || !selectedSessionId) return
-    void fetchQrCode(selectedSessionId)
+    if (!isCheckInOpen || !selectedSessionId) {
+      setQrData(null)
+      setQrError('')
+      return
+    }
+
+    void fetchActiveQr(selectedSessionId)
 
     const tickTimer = window.setInterval(() => {
       setQrData((current) => {
         if (!current) return current
         const left = Math.ceil((new Date(current.expiresAt).getTime() - Date.now()) / 1000)
+        const onTimeLeft = current.onTimeUntil
+          ? Math.ceil((new Date(current.onTimeUntil).getTime() - Date.now()) / 1000)
+          : left
+        setRemainingSeconds(Math.max(0, left))
+        setOnTimeRemainingSeconds(Math.max(0, onTimeLeft))
         if (left <= 0) {
-          void fetchQrCode(selectedSessionId)
-          setRemainingSeconds(60)
-        } else {
-          setRemainingSeconds(Math.min(60, left))
+          void loadSessions(selectedSessionId)
         }
         return current
       })
     }, 1000)
 
-    // Auto-refresh roster every 10s while QR check-in is open so teacher sees students appear live
+    // Auto-sync roster from server every 4s while session is OPEN
     const syncTimer = window.setInterval(() => {
-      void getClassAttendanceSessions(accessToken, classId).then((fresh) => {
-        setSessions(fresh)
-        const cur = fresh.find((s) => s.id === selectedSessionId)
-        if (cur) {
-          setAttendanceDraft((prev) => {
-            const next = { ...prev }
-            for (const rec of cur.records) {
-              if (rec.status && !next[rec.enrollmentId]) {
-                next[rec.enrollmentId] = rec.status
-              }
+      void getClassAttendanceSessions(accessToken, classId)
+        .then((fresh) => {
+          setSessions(fresh)
+          const cur = fresh.find((s) => s.id === selectedSessionId)
+          if (cur) {
+            setAttendanceDraft(getDraft(cur))
+            if (cur.checkInStatus !== 'OPEN') {
+              setQrData(null)
+              setWarningsRefreshKey((k) => k + 1)
             }
-            return next
-          })
-        }
-      }).catch(() => {})
-    }, 10_000)
+          }
+        })
+        .catch(() => {})
+    }, 4_000)
 
     return () => {
       window.clearInterval(tickTimer)
       window.clearInterval(syncTimer)
     }
-  }, [showQrPanel, selectedSessionId, fetchQrCode, accessToken, classId])
+  }, [isCheckInOpen, selectedSessionId, fetchActiveQr, accessToken, classId, loadSessions])
 
-  const selectedSession =
-    sessions.find((session) => session.id === selectedSessionId) ?? null
   const completeDraft = Boolean(
     selectedSession?.records.length &&
       selectedSession.records.every((record) => attendanceDraft[record.enrollmentId]),
@@ -201,6 +222,11 @@ export default function TeacherAttendance({
 
   const markedInSession = selectedSession
     ? selectedSession.records.filter((r) => Boolean(attendanceDraft[r.enrollmentId])).length
+    : 0
+  const checkedInCount = selectedSession
+    ? selectedSession.records.filter(
+        (r) => attendanceDraft[r.enrollmentId] === 'PRESENT' || attendanceDraft[r.enrollmentId] === 'LATE',
+      ).length
     : 0
   const presentInSession = selectedSession
     ? selectedSession.records.filter((r) => attendanceDraft[r.enrollmentId] === 'PRESENT').length
@@ -293,6 +319,76 @@ export default function TeacherAttendance({
     }
   }
 
+  async function handleOpenCheckIn() {
+    if (!selectedSession) return
+    setIsOpeningCheckIn(true)
+    setError('')
+    setNotice('')
+    setQrError('')
+    try {
+      const opened = await openSessionCheckIn(accessToken, selectedSession.id)
+      setQrData(opened)
+      setRemainingSeconds(opened.remainingSeconds)
+      setOnTimeRemainingSeconds(opened.onTimeRemainingSeconds)
+      await loadSessions(selectedSession.id)
+      setNotice('Đã mở phiên điểm danh QR/Mã. Danh sách sẽ tự động đồng bộ mỗi 4 giây.')
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : 'Không thể mở phiên điểm danh')
+    } finally {
+      setIsOpeningCheckIn(false)
+    }
+  }
+
+  async function handleCloseCheckIn() {
+    if (!selectedSession) return
+    setIsClosingCheckIn(true)
+    setError('')
+    setNotice('')
+    try {
+      const closed = await closeSessionCheckIn(accessToken, selectedSession.id)
+      setSessions((current) =>
+        current.map((session) => (session.id === closed.id ? closed : session)),
+      )
+      setAttendanceDraft(getDraft(closed))
+      setQrData(null)
+      setWarningsRefreshKey((k) => k + 1)
+      setNotice('Đã đóng & chốt phiên điểm danh. Các học viên chưa quét đã được đánh dấu Vắng.')
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : 'Không thể đóng phiên điểm danh')
+    } finally {
+      setIsClosingCheckIn(false)
+    }
+  }
+
+  async function handleSelectStudentStatus(enrollmentId: string, nextStatus: AttendanceStatus) {
+    if (!selectedSession) return
+    if (isCheckInOpen) {
+      setBusyEnrollmentId(enrollmentId)
+      setError('')
+      try {
+        const updated = await updateSingleAttendanceRecord(
+          accessToken,
+          selectedSession.id,
+          enrollmentId,
+          nextStatus,
+        )
+        setSessions((current) =>
+          current.map((session) => (session.id === updated.id ? updated : session)),
+        )
+        setAttendanceDraft(getDraft(updated))
+      } catch (caughtError) {
+        setError(caughtError instanceof Error ? caughtError.message : 'Không thể cập nhật trạng thái học viên')
+      } finally {
+        setBusyEnrollmentId('')
+      }
+      return
+    }
+    setAttendanceDraft((current) => ({
+      ...current,
+      [enrollmentId]: nextStatus,
+    }))
+  }
+
   function handleCopyCode() {
     if (!qrData) return
     void navigator.clipboard?.writeText(qrData.code)
@@ -325,13 +421,24 @@ export default function TeacherAttendance({
         </div>
 
         <div className="att-toolbar-actions">
-          {selectedSession && (
+          {selectedSession && !isCheckInOpen && (
             <button
-              className={showQrPanel ? 'primary-button' : 'secondary-button'}
+              className="primary-button"
               type="button"
-              onClick={() => setShowQrPanel((v) => !v)}
+              disabled={isOpeningCheckIn || isClosingCheckIn}
+              onClick={() => void handleOpenCheckIn()}
             >
-              {showQrPanel ? 'Ẩn mã QR / Code' : 'Mở mã QR / Code (60s)'}
+              {isOpeningCheckIn ? 'Đang mở phiên…' : 'Mở điểm danh QR/Mã'}
+            </button>
+          )}
+          {selectedSession && isCheckInOpen && (
+            <button
+              className="primary-button"
+              type="button"
+              disabled={isClosingCheckIn}
+              onClick={() => void handleCloseCheckIn()}
+            >
+              {isClosingCheckIn ? 'Đang chốt…' : 'Đóng & Chốt điểm danh'}
             </button>
           )}
           {confirmedStudentCount > 0 && (
@@ -388,18 +495,18 @@ export default function TeacherAttendance({
         </form>
       )}
 
-      {/* Live 60s QR & Code Check-in Panel */}
-      {showQrPanel && selectedSession && (
-        <div className="att-qr-card" aria-label="Mã QR và mã số điểm danh học viên">
+      {/* Active OPEN QR & Code Check-in Session Panel */}
+      {isCheckInOpen && selectedSession && (
+        <div className="att-qr-card" aria-label="Phiên điểm danh QR và mã đang mở">
           {qrError ? (
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
               <p className="enrollments-error" role="alert" style={{ margin: 0 }}>{qrError}</p>
-              <button className="secondary-button" type="button" onClick={() => void fetchQrCode(selectedSession.id)}>
+              <button className="secondary-button" type="button" onClick={() => void fetchActiveQr(selectedSession.id)}>
                 Thử lại
               </button>
             </div>
           ) : !qrData ? (
-            <p className="enrollments-message">Đang tạo mã điểm danh…</p>
+            <p className="enrollments-message">Đang tải phiên điểm danh…</p>
           ) : (
             <div className="att-qr-grid">
               <div className="att-qr-image-wrap">
@@ -411,7 +518,9 @@ export default function TeacherAttendance({
                 />
               </div>
               <div className="att-qr-info">
-                <span className="att-qr-badge">Tự làm mới mỗi 60 giây</span>
+                <span className="att-qr-badge">
+                  Phiên đang mở · Đã quét {checkedInCount}/{selectedSession.records.length}
+                </span>
                 <p className="att-qr-label">Mã điểm danh buổi {formatSessionDate(qrData.sessionDate)}</p>
                 <div className="att-qr-code-row">
                   <strong className="att-qr-digits">{formatCodeDisplay(qrData.code)}</strong>
@@ -419,14 +528,13 @@ export default function TeacherAttendance({
                     {copiedCode ? 'Đã sao chép' : 'Sao chép mã'}
                   </button>
                 </div>
-                <div className="att-qr-countdown-bar" aria-hidden="true">
-                  <div
-                    className="att-qr-countdown-fill"
-                    style={{ width: `${Math.max(2, Math.round((remainingSeconds / 60) * 100))}%` }}
-                  />
-                </div>
                 <p className="att-qr-timer">
-                  Hết hạn sau <strong>{remainingSeconds} giây</strong> · Học viên quét QR hoặc nhập mã 6 số tại mục <em>Điểm danh</em>.
+                  {onTimeRemainingSeconds > 0 ? (
+                    <>Đúng giờ còn <strong>{formatCountdown(onTimeRemainingSeconds)}</strong> · </>
+                  ) : (
+                    <>Đã qua mốc đúng giờ (quét lúc này tính <strong>Đi muộn</strong>) · </>
+                  )}
+                  Đóng phiên sau <strong>{formatCountdown(remainingSeconds)}</strong> · Tự đồng bộ mỗi 4 giây.
                 </p>
               </div>
             </div>
@@ -459,16 +567,23 @@ export default function TeacherAttendance({
               <span className="att-roster-sub">Có mặt: {presentInSession}</span>
             </div>
             <div className="att-roster-actions">
-              <button className="secondary-button" type="button" onClick={markAllPresent}>
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={markAllPresent}
+                disabled={isCheckInOpen}
+                title={isCheckInOpen ? 'Đang mở phiên QR/Mã — hãy đóng phiên trước khi đánh dấu hàng loạt' : undefined}
+              >
                 Đánh dấu tất cả có mặt
               </button>
               <button
                 className="primary-button"
                 type="button"
                 onClick={() => void handleSaveAttendance()}
-                disabled={!completeDraft || isSaving}
+                disabled={isCheckInOpen || !completeDraft || isSaving}
+                title={isCheckInOpen ? 'Đang mở phiên QR/Mã — bấm từng học viên để cập nhật đơn lẻ hoặc Đóng & Chốt phiên' : undefined}
               >
-                {isSaving ? 'Đang lưu…' : 'Lưu điểm danh'}
+                {isSaving ? 'Đang lưu…' : isCheckInOpen ? 'Đang mở QR (tự lưu đơn lẻ)' : 'Lưu điểm danh'}
               </button>
             </div>
           </div>
@@ -500,13 +615,9 @@ export default function TeacherAttendance({
                             <button
                               key={option.value}
                               type="button"
+                              disabled={busyEnrollmentId === record.enrollmentId}
                               className={`att-status-pill is-${option.tone}${currentStatus === option.value ? ' is-selected' : ''}`}
-                              onClick={() =>
-                                setAttendanceDraft((current) => ({
-                                  ...current,
-                                  [record.enrollmentId]: option.value,
-                                }))
-                              }
+                              onClick={() => void handleSelectStudentStatus(record.enrollmentId, option.value)}
                             >
                               {option.label}
                             </button>

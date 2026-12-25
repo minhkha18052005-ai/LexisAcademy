@@ -40,6 +40,15 @@ const typeLabels: Record<NotificationType, string> = {
   ASSIGNMENT_SUBMITTED: 'Bài tập đã nộp',
   QUIZ_PUBLISHED: 'Bài kiểm tra mới',
   QUIZ_SUBMITTED: 'Bài kiểm tra đã hoàn thành',
+  CLASS_SESSION_UPDATED: 'Lịch buổi học thay đổi',
+  CLASS_SESSION_CANCELLED: 'Buổi học bị hủy',
+  SESSION_CHANGE_REQUESTED: 'Đề xuất đổi lịch buổi học',
+  SESSION_CHANGE_DECIDED: 'Kết quả đề xuất đổi lịch',
+  MAKEUP_REQUESTED: 'Yêu cầu học bù mới',
+  MAKEUP_DECIDED: 'Kết quả yêu cầu học bù',
+  MAKEUP_COMPLETED: 'Hoàn thành buổi học bù',
+  SUPPORT_TICKET_CREATED: 'Yêu cầu hỗ trợ mới',
+  SUPPORT_TICKET_UPDATED: 'Cập nhật yêu cầu hỗ trợ',
 }
 
 function formatDate(value: string) {

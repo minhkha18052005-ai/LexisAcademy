@@ -72,7 +72,14 @@ export class SupportService {
         orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * pageSize,
         take: pageSize,
-        select: { ...ticketSelect, _count: { select: { messages: true } } },
+        select: {
+          ...ticketSelect,
+          _count: {
+            select: {
+              messages: this.isStaff(actor) ? true : { where: { isInternal: false } },
+            },
+          },
+        },
       }),
       this.prisma.supportTicket.count({ where }),
     ]);
@@ -138,7 +145,7 @@ export class SupportService {
     const current = await this.findAccessibleTicket(ticketId, actor);
     if (current.status === SupportTicketStatus.CLOSED) throw new ConflictException('Yêu cầu đã đóng, không thể thêm trao đổi');
 
-    const nextStatus = this.nextStatusForReply(current.status, actor);
+    const nextStatus = internal ? current.status : this.nextStatusForReply(current.status, actor);
     const result = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.supportTicket.update({
         where: { id: ticketId },

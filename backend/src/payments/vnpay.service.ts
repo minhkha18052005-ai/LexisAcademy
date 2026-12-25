@@ -99,6 +99,10 @@ export class VnpayService {
               );
             }
 
+            await transaction.$queryRaw(
+              Prisma.sql`SELECT "id" FROM "Enrollment" WHERE "id" = ${enrollment.id} FOR UPDATE`,
+            );
+
             const tuitionDue = requireTuitionAmount(enrollment);
             const paidAggregate = await transaction.payment.aggregate({
               where: {
@@ -131,7 +135,7 @@ export class VnpayService {
               );
             }
             if (existingPayment && existingPayment.status === PaymentStatus.PENDING) {
-              await transaction.payment.updateMany({
+              const cancelled = await transaction.payment.updateMany({
                 where: {
                   id: existingPayment.id,
                   status: PaymentStatus.PENDING,
@@ -139,6 +143,11 @@ export class VnpayService {
                 },
                 data: { status: PaymentStatus.CANCELLED },
               });
+              if (cancelled.count !== 1) {
+                throw new ConflictException(
+                  'Phiếu học phí vừa được xử lý đồng thời. Vui lòng tải lại trang.',
+                );
+              }
             }
 
             return transaction.payment.create({

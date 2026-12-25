@@ -6,6 +6,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import {
+  AdmissionLeadStatus,
   EnrollmentStatus,
   NotificationSource,
   NotificationType,
@@ -464,6 +465,14 @@ export class EnrollmentsService {
           'Không thể xác nhận vì lớp không còn mở ghi danh',
         );
       }
+
+      await transaction.admissionLead.updateMany({
+        where: {
+          linkedEnrollmentId: id,
+          status: AdmissionLeadStatus.ENROLLMENT_PENDING,
+        },
+        data: { status: AdmissionLeadStatus.ENROLLED },
+      });
 
       return transaction.enrollment.findUniqueOrThrow({ where: { id } });
     });

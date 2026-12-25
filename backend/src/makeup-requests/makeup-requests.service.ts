@@ -776,7 +776,8 @@ export class MakeupRequestsService {
       ignoreRequestId?: string;
     },
   ) {
-    const weekday = input.targetDate.getUTCDay();
+    const rawDay = input.targetDate.getUTCDay();
+    const weekday = rawDay === 0 ? 7 : rawDay;
     const enrollments = await db.enrollment.findMany({
       where: {
         studentId: input.studentId,

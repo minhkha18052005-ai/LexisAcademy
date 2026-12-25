@@ -367,7 +367,7 @@ export class LeaveRequestsService {
   async remove(actor: LeaveRequestActor, id: string) {
     const studentIds = await this.getStudentIds(actor);
     const leaveRequest = await this.prisma.leaveRequest.findFirst({
-      where: { id, studentId: { in: studentIds } },
+      where: { id, enrollment: { studentId: { in: studentIds } } },
       select: { id: true, status: true },
     });
     if (!leaveRequest) throw new NotFoundException('Không tìm thấy đơn xin nghỉ học');

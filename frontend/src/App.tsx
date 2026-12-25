@@ -563,6 +563,14 @@ function App() {
 
     const syncPageFromLocation = () => {
       const rawHash = window.location.hash.slice(1)
+      if (
+        rawHash === 'student-payments' &&
+        session.user.role === 'PARENT' &&
+        new URLSearchParams(window.location.search).has('vnpayPaymentId')
+      ) {
+        navigateTo('parent-payments', true)
+        return
+      }
       const normalizedPage = (rawHash === '' ? 'role-dashboard' : rawHash === 'menu' ? 'dashboard' : rawHash) as PortalPage
       const isAllowed = normalizedPage === 'dashboard' || availableFeatures.some(
         (feature) => feature.page === normalizedPage,

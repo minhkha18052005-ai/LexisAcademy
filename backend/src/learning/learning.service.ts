@@ -188,7 +188,6 @@ export class LearningService {
           this.prisma.assessmentResult.findMany({
             where: {
               assessmentId: { in: assessmentIds },
-              assessment: { is: { resultsPublished: true } },
               enrollment: {
                 trainingClassId: { in: classIds },
                 status: activeEnrollmentStatuses,
@@ -1237,6 +1236,7 @@ export class LearningService {
     const material = await this.prisma.learningMaterial.findUnique({
       where: { id: materialId },
       select: {
+        isPublished: true,
         storageKey: true,
         originalFilename: true,
         mimeType: true,
@@ -1244,7 +1244,13 @@ export class LearningService {
         trainingClass: { select: { id: true, teacherId: true } },
       },
     });
-    if (!material || !(await this.canAccessClass(material.trainingClass.id, material.trainingClass.teacherId, actor))) {
+    const isLearnerOrParent =
+      actor.role === UserRole.STUDENT || actor.role === UserRole.PARENT;
+    if (
+      !material ||
+      (isLearnerOrParent && !material.isPublished) ||
+      !(await this.canAccessClass(material.trainingClass.id, material.trainingClass.teacherId, actor))
+    ) {
       throw new NotFoundException('Không tìm thấy tài liệu');
     }
     return {

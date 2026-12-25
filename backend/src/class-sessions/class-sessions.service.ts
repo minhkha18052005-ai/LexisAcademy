@@ -259,6 +259,7 @@ export class ClassSessionsService {
           teacherId: true,
           roomId: true,
           roomName: true,
+          capacity: true,
           status: true,
         },
       });
@@ -290,7 +291,7 @@ export class ClassSessionsService {
 
       const teacherId = dto.teacherId ?? trainingClass.teacherId;
       const roomId = dto.roomId ?? trainingClass.roomId;
-      await this.validateResources(transaction, teacherId, roomId);
+      await this.validateResources(transaction, teacherId, roomId, trainingClass.capacity);
       if (interval) {
         await this.assertNoConflict(transaction, {
           trainingClassId: trainingClass.id,
@@ -458,10 +459,10 @@ export class ClassSessionsService {
         },
       });
       if (!session) throw new NotFoundException('Không tìm thấy buổi học');
-      if (
-        session.teacherId !== actor.userId &&
-        session.trainingClass.teacherId !== actor.userId
-      ) throw new NotFoundException('Không tìm thấy buổi học');
+      const effectiveTeacherId = session.teacherId ?? session.trainingClass.teacherId;
+      if (effectiveTeacherId !== actor.userId) {
+        throw new NotFoundException('Không tìm thấy buổi học');
+      }
       if (session.trainingClass.status === TrainingClassStatus.CANCELLED ||
           session.status === ClassSessionStatus.CANCELLED ||
           session.status === ClassSessionStatus.COMPLETED) {
@@ -663,7 +664,11 @@ export class ClassSessionsService {
     const roomId = Object.prototype.hasOwnProperty.call(dto, 'roomId')
       ? dto.roomId ?? null
       : session.roomId;
-    await this.validateResources(transaction, teacherId, roomId);
+    const classCapacityRow = await transaction.trainingClass.findUnique({
+      where: { id: session.trainingClassId },
+      select: { capacity: true },
+    });
+    await this.validateResources(transaction, teacherId, roomId, classCapacityRow?.capacity);
 
     if (interval && (scheduleChanged || teacherId !== session.teacherId || roomId !== session.roomId)) {
       const effectiveTeacher = teacherId ?? session.trainingClass.teacherId;
@@ -810,6 +815,7 @@ export class ClassSessionsService {
     transaction: Prisma.TransactionClient,
     teacherId: string | null,
     roomId: string | null,
+    requiredCapacity?: number,
   ) {
     if (teacherId) {
       const teacher = await transaction.user.findFirst({
@@ -821,9 +827,14 @@ export class ClassSessionsService {
     if (roomId) {
       const room = await transaction.room.findFirst({
         where: { id: roomId, isActive: true },
-        select: { id: true },
+        select: { id: true, name: true, capacity: true },
       });
       if (!room) throw new BadRequestException('Phòng học không tồn tại hoặc đã ngừng hoạt động');
+      if (requiredCapacity !== undefined && room.capacity < requiredCapacity) {
+        throw new BadRequestException(
+          `Sức chứa phòng ${room.name} (${room.capacity} chỗ) nhỏ hơn sĩ số lớp (${requiredCapacity} học viên)`,
+        );
+      }
     }
   }
 

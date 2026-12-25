@@ -133,6 +133,11 @@ export type ClassAttendanceSession = {
   id: string
   sessionDate: string
   topic: string | null
+  checkInStatus?: 'OPEN' | 'CLOSED' | null
+  checkInCode?: string | null
+  checkInOpenedAt?: string | null
+  checkInOnTimeUntil?: string | null
+  checkInExpiresAt?: string | null
   createdAt: string
   records: {
     id: string
@@ -1028,13 +1033,18 @@ export interface SessionCheckInCode {
   className: string
   sessionDate: string
   topic: string | null
+  status: 'OPEN' | 'CLOSED'
   code: string
   qrPayload: string
   qrDataUrl: string
   serverTime?: string
+  openedAt?: string | null
+  onTimeUntil?: string | null
   expiresAt: string
   remainingSeconds: number
-  rotationSeconds: number
+  onTimeRemainingSeconds: number
+  checkedInCount: number
+  totalCount: number
 }
 
 export interface StudentCheckInResult {
@@ -1096,6 +1106,62 @@ export async function getSessionCheckInCode(
     throw new Error(await readCheckInApiError(response, 'Không thể lấy mã điểm danh QR'))
   }
   return (await response.json()) as SessionCheckInCode
+}
+
+export async function openSessionCheckIn(
+  accessToken: string,
+  sessionId: string,
+  options?: { onTimeMinutes?: number; expiresMinutes?: number },
+): Promise<SessionCheckInCode> {
+  const response = await fetchWithTimeout(
+    `/api/attendance/sessions/${encodeURIComponent(sessionId)}/check-in/open`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(options ?? {}),
+    },
+  )
+  if (!response.ok) {
+    throw new Error(await readCheckInApiError(response, 'Không thể mở phiên điểm danh QR/Mã'))
+  }
+  return (await response.json()) as SessionCheckInCode
+}
+
+export async function closeSessionCheckIn(
+  accessToken: string,
+  sessionId: string,
+): Promise<ClassAttendanceSession> {
+  const response = await fetchWithTimeout(
+    `/api/attendance/sessions/${encodeURIComponent(sessionId)}/check-in/close`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+  )
+  if (!response.ok) {
+    throw new Error(await readCheckInApiError(response, 'Không thể đóng và chốt điểm danh'))
+  }
+  return (await response.json()) as ClassAttendanceSession
+}
+
+export async function updateSingleAttendanceRecord(
+  accessToken: string,
+  sessionId: string,
+  enrollmentId: string,
+  status: AttendanceStatus,
+): Promise<ClassAttendanceSession> {
+  const response = await fetchWithTimeout(
+    `/api/attendance/sessions/${encodeURIComponent(sessionId)}/records/${encodeURIComponent(enrollmentId)}`,
+    {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    },
+  )
+  if (!response.ok) {
+    throw new Error(await readCheckInApiError(response, 'Không thể cập nhật trạng thái học viên'))
+  }
+  return (await response.json()) as ClassAttendanceSession
 }
 
 export async function studentCheckInAttendance(

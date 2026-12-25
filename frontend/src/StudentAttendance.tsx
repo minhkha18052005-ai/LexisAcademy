@@ -16,7 +16,7 @@ const statusLabels: Record<AttendanceStatus, string> = {
   EXCUSED: 'Vắng có phép',
 }
 
-const QR_PAYLOAD_RE = /^LEXIS-ATT:[A-Za-z0-9_-]+:\d{6}$/
+const QR_PAYLOAD_RE = /^LEXIS-ATT:[A-Za-z0-9_-]+:[A-Z0-9]{6}$/
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('vi-VN', {
@@ -53,22 +53,22 @@ function getStatusClass(status: AttendanceStatus | null) {
 function normalizeCheckInPayload(raw: string): { normalized: string | null; error?: string } {
   const trimmed = raw.trim()
   if (!trimmed) {
-    return { normalized: null, error: 'Vui lòng nhập mã điểm danh gồm 6 chữ số.' }
+    return { normalized: null, error: 'Vui lòng nhập mã điểm danh gồm 6 ký tự.' }
   }
   const upper = trimmed.toUpperCase()
   if (upper.startsWith('LEXIS-ATT:')) {
     const parts = trimmed.split(':').map((p) => p.trim())
-    const rebuilt = `LEXIS-ATT:${parts[1] ?? ''}:${parts[2] ?? ''}`
+    const rebuilt = `LEXIS-ATT:${parts[1] ?? ''}:${(parts[2] ?? '').toUpperCase()}`
     if (parts.length === 3 && QR_PAYLOAD_RE.test(rebuilt)) {
       return { normalized: rebuilt }
     }
     return { normalized: null, error: 'Mã QR không đúng định dạng điểm danh của Lexis Academy.' }
   }
-  const digits = trimmed.replace(/[\s-]+/g, '')
-  if (/^\d{6}$/.test(digits)) {
-    return { normalized: digits }
+  const code = upper.replace(/[\s-]+/g, '')
+  if (/^[A-Z0-9]{6}$/.test(code)) {
+    return { normalized: code }
   }
-  return { normalized: null, error: 'Mã điểm danh phải gồm đúng 6 chữ số (ví dụ: 482915).' }
+  return { normalized: null, error: 'Mã điểm danh phải gồm đúng 6 ký tự chữ hoa hoặc số (ví dụ: K7M4P9).' }
 }
 
 function mapCameraError(err: unknown): string {
@@ -333,7 +333,7 @@ export default function StudentAttendance({
         <div className="att-student-checkin-head">
           <div>
             <h3>Điểm danh buổi học đang diễn ra</h3>
-            <p className="att-muted">Nhập mã 6 số hoặc quét mã QR do giáo viên hiển thị (mã tự đổi mỗi 60 giây).</p>
+            <p className="att-muted">Nhập mã 6 ký tự hoặc quét mã QR khi giáo viên mở phiên điểm danh.</p>
           </div>
           <div className="v2-sub-tabs">
             <button
@@ -341,7 +341,7 @@ export default function StudentAttendance({
               className={`v2-sub-tab${checkInMode === 'code' ? ' is-active' : ''}`}
               onClick={() => { stopCamera(); setCameraHint(''); setCheckInMode('code') }}
             >
-              Nhập mã 6 số
+              Nhập mã 6 ký tự
             </button>
             <button
               type="button"
@@ -357,18 +357,19 @@ export default function StudentAttendance({
           <form className="att-code-form" onSubmit={(e) => void handleCodeSubmit(e)} noValidate>
             <input
               type="text"
-              inputMode="numeric"
+              inputMode="text"
+              autoCapitalize="characters"
               autoComplete="one-time-code"
               className="att-code-input"
-              placeholder="Nhập mã 6 số (ví dụ: 482915)"
+              placeholder="Nhập mã 6 ký tự (ví dụ: K7M4P9)"
               value={codeInput}
               onChange={(e) => {
-                setCodeInput(e.target.value)
+                setCodeInput(e.target.value.toUpperCase())
                 if (checkInError) setCheckInError('')
               }}
               disabled={isCheckingIn}
               maxLength={120}
-              aria-label="Mã điểm danh 6 chữ số"
+              aria-label="Mã điểm danh 6 ký tự"
             />
             <button className="primary-button" type="submit" disabled={isCheckingIn || !codeInput.trim()}>
               {isCheckingIn ? 'Đang xác nhận…' : 'Xác nhận điểm danh'}

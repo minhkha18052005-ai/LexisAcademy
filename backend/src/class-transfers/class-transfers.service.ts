@@ -485,6 +485,13 @@ export class ClassTransfersService {
       where: { trainingClassId: target.id, status: { in: activeEnrollmentStatuses } },
     });
     if (enrolledCount >= target.capacity) throw new ConflictException('Lớp đích đã đủ số lượng học viên');
+    const targetWaitlist = await db.enrollment.findFirst({
+      where: { trainingClassId: target.id, status: EnrollmentStatus.WAITLISTED },
+      select: { id: true },
+    });
+    if (targetWaitlist) {
+      throw new ConflictException('Lớp đích hiện có danh sách chờ, không thể chuyển vượt thứ tự');
+    }
 
     const requiresEquivalenceReview = !sameCourse;
     const requiresFinancialReview = source.payments.some(({ status }) => status === PaymentStatus.SUCCESS);

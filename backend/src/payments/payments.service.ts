@@ -324,52 +324,99 @@ export class PaymentsService {
   }
 
   async recordOfflinePayment(id: string) {
-    const payment = await this.prisma.payment.findUnique({
-      where: { id },
-    });
+    const recorded = await this.prisma.$transaction(
+      async (transaction) => {
+        const payment = await transaction.payment.findUnique({
+          where: { id },
+          select: { id: true, enrollmentId: true, provider: true, status: true },
+        });
 
-    if (!payment) {
-      throw new NotFoundException('Không tìm thấy phiếu thanh toán');
-    }
+        if (!payment) {
+          throw new NotFoundException('Không tìm thấy phiếu thanh toán');
+        }
 
-    if (
-      !OFFLINE_PAYMENT_PROVIDERS.includes(payment.provider as (typeof OFFLINE_PAYMENT_PROVIDERS)[number]) ||
-      payment.status !== PaymentStatus.PENDING
-    ) {
-      throw new BadRequestException(
-        'Chỉ có thể ghi nhận phiếu ngoại tuyến đang chờ thanh toán',
-      );
-    }
+        if (
+          !OFFLINE_PAYMENT_PROVIDERS.includes(payment.provider as (typeof OFFLINE_PAYMENT_PROVIDERS)[number]) ||
+          payment.status !== PaymentStatus.PENDING
+        ) {
+          throw new BadRequestException(
+            'Chỉ có thể ghi nhận phiếu ngoại tuyến đang chờ thanh toán',
+          );
+        }
 
-    const result = await this.prisma.payment.updateMany({
-      where: {
-        id,
-        provider: { in: [...OFFLINE_PAYMENT_PROVIDERS] },
-        status: PaymentStatus.PENDING,
-      },
-      data: {
-        status: PaymentStatus.SUCCESS,
-        paidAt: new Date(),
-      },
-    });
+        await transaction.$queryRaw(
+          Prisma.sql`SELECT "id" FROM "Enrollment" WHERE "id" = ${payment.enrollmentId} FOR UPDATE`,
+        );
 
-    if (result.count !== 1) {
-      throw new ConflictException(
-        'Phiếu thanh toán vừa được xử lý. Vui lòng tải lại danh sách.',
-      );
-    }
-
-    const recorded = await this.prisma.payment.findUniqueOrThrow({
-      where: { id },
-      include: {
-        enrollment: {
+        const enrollment = await transaction.enrollment.findUnique({
+          where: { id: payment.enrollmentId },
           select: {
-            studentId: true,
-            trainingClass: { select: { code: true, name: true } },
+            id: true,
+            status: true,
+            tuitionAtEnrollment: true,
+            tuitionAdjustments: { select: { amount: true } },
           },
-        },
+        });
+
+        if (
+          !enrollment ||
+          (enrollment.status !== EnrollmentStatus.CONFIRMED &&
+            enrollment.status !== EnrollmentStatus.COMPLETED)
+        ) {
+          throw new ConflictException(
+            'Chỉ có thể ghi nhận thanh toán cho ghi danh đang có hiệu lực.',
+          );
+        }
+
+        const tuitionDue = applicableTuition(enrollment);
+        if (tuitionDue !== null) {
+          const paidAggregate = await transaction.payment.aggregate({
+            where: {
+              enrollmentId: enrollment.id,
+              status: PaymentStatus.SUCCESS,
+            },
+            _sum: { amount: true },
+          });
+          const paidTotal = new Prisma.Decimal(
+            paidAggregate._sum.amount?.toString() ?? '0',
+          );
+          if (tuitionDue.minus(paidTotal).lte(0)) {
+            throw new ConflictException('Ghi danh này đã được thanh toán đầy đủ.');
+          }
+        }
+
+        const result = await transaction.payment.updateMany({
+          where: {
+            id,
+            provider: { in: [...OFFLINE_PAYMENT_PROVIDERS] },
+            status: PaymentStatus.PENDING,
+          },
+          data: {
+            status: PaymentStatus.SUCCESS,
+            paidAt: new Date(),
+          },
+        });
+
+        if (result.count !== 1) {
+          throw new ConflictException(
+            'Phiếu thanh toán vừa được xử lý. Vui lòng tải lại danh sách.',
+          );
+        }
+
+        return transaction.payment.findUniqueOrThrow({
+          where: { id },
+          include: {
+            enrollment: {
+              select: {
+                studentId: true,
+                trainingClass: { select: { code: true, name: true } },
+              },
+            },
+          },
+        });
       },
-    });
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
     await this.notifications?.notifyStudentAndParents(
       recorded.enrollment.studentId,
       {

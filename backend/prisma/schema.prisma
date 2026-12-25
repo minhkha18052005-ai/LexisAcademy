@@ -421,10 +421,15 @@ model ClassSession {
   topic           String?            @db.VarChar(120)
   status          ClassSessionStatus @default(SCHEDULED)
   sessionType     ClassSessionType   @default(REGULAR) @map("session_type")
-  createdById     String?
-  teacherId       String?            @map("teacher_id")
-  roomId          String?            @map("room_id")
-  createdAt       DateTime           @default(now())
+  createdById        String?
+  teacherId          String?            @map("teacher_id")
+  roomId             String?            @map("room_id")
+  checkInStatus      String?            @map("check_in_status") @db.VarChar(16)
+  checkInCode        String?            @map("check_in_code") @db.VarChar(12)
+  checkInOpenedAt    DateTime?          @map("check_in_opened_at")
+  checkInOnTimeUntil DateTime?          @map("check_in_on_time_until")
+  checkInExpiresAt   DateTime?          @map("check_in_expires_at")
+  createdAt          DateTime           @default(now())
 
   trainingClass          TrainingClass          @relation(fields: [trainingClassId], references: [id], onDelete: Restrict)
   createdBy              User?                  @relation("ClassSessionCreator", fields: [createdById], references: [id], onDelete: SetNull)
@@ -443,6 +448,7 @@ model ClassSession {
   @@index([teacherId, sessionDate])
   @@index([roomId, sessionDate])
   @@index([recurrenceDate])
+  @@index([checkInStatus, checkInCode])
 }
 
 model ClassSessionChange {

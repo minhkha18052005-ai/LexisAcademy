@@ -248,7 +248,10 @@ export class AdmissionsService {
   async linkEnrollment(leadId: string, enrollmentId: string, actor: AdmissionActor) {
     this.assertStaff(actor);
     const lead = await this.findLeadOrThrow(leadId);
-    if (lead.status === AdmissionLeadStatus.ENROLLED) {
+    if (
+      lead.status === AdmissionLeadStatus.ENROLLED ||
+      lead.linkedEnrollmentId
+    ) {
       if (lead.linkedEnrollmentId === enrollmentId) return lead;
       throw new ConflictException('Hồ sơ đã liên kết với một ghi danh khác');
     }
@@ -258,12 +261,16 @@ export class AdmissionsService {
       select: {
         id: true,
         status: true,
+        admissionLead: { select: { id: true } },
         student: { select: { email: true, phone: true } },
         trainingClass: { select: { courseId: true } },
       },
     });
     if (!enrollment || enrollment.status === EnrollmentStatus.CANCELLED || enrollment.status === EnrollmentStatus.TRANSFERRED) {
       throw new NotFoundException('Không tìm thấy ghi danh đang có hiệu lực');
+    }
+    if (enrollment.admissionLead && enrollment.admissionLead.id !== leadId) {
+      throw new ConflictException('Ghi danh này đã được liên kết với một hồ sơ tư vấn khác');
     }
     const emailMatches = Boolean(lead.email && enrollment.student.email && lead.email.toLowerCase() === enrollment.student.email.toLowerCase());
     const phoneMatches = Boolean(lead.phone && enrollment.student.phone && this.digits(lead.phone) === this.digits(enrollment.student.phone));
@@ -274,17 +281,24 @@ export class AdmissionsService {
     const nextStatus = enrollment.status === EnrollmentStatus.CONFIRMED || enrollment.status === EnrollmentStatus.COMPLETED
       ? AdmissionLeadStatus.ENROLLED
       : AdmissionLeadStatus.ENROLLMENT_PENDING;
-    return this.prisma.$transaction(async (tx) => {
-      const updated = await tx.admissionLead.update({
-        where: { id: leadId },
-        data: { linkedEnrollmentId: enrollment.id, status: nextStatus },
-        select: leadSelect,
-      });
-      await tx.admissionLeadActivity.create({
-        data: { leadId, actorId: actor.userId, type: AdmissionActivityType.ENROLLMENT_LINKED, details: `Liên kết với ghi danh ${enrollment.id}.` },
-      });
-      return updated;
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const updated = await tx.admissionLead.update({
+          where: { id: leadId },
+          data: { linkedEnrollmentId: enrollment.id, status: nextStatus },
+          select: leadSelect,
+        });
+        await tx.admissionLeadActivity.create({
+          data: { leadId, actorId: actor.userId, type: AdmissionActivityType.ENROLLMENT_LINKED, details: `Liên kết với ghi danh ${enrollment.id}.` },
+        });
+        return updated;
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error) {
+      if (typeof error === 'object' && error !== null && 'code' in error && (error as { code?: string }).code === 'P2002') {
+        throw new ConflictException('Ghi danh này đã được liên kết với một hồ sơ tư vấn khác');
+      }
+      throw error;
+    }
   }
 
   async enrollmentCandidates(leadId: string, actor: AdmissionActor) {
@@ -293,6 +307,7 @@ export class AdmissionsService {
     if (!lead.email && !lead.phone) return [];
     return this.prisma.enrollment.findMany({
       where: {
+        admissionLead: { is: null },
         status: { notIn: [EnrollmentStatus.CANCELLED, EnrollmentStatus.TRANSFERRED] },
         ...(lead.interestCourseId && { trainingClass: { courseId: lead.interestCourseId } }),
         student: { OR: [

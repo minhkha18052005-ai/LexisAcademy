@@ -660,10 +660,10 @@ export class TrainingClassesService {
     const result: Array<{
       trainingClassId: string;
       sessionDate: Date;
-      startTime: string;
-      endTime: string;
+      recurrenceDate: Date;
+      startsAt: Date;
+      endsAt: Date;
       roomId: string | null;
-      roomName: string | null;
       teacherId: string | null;
     }> = [];
     const cursor = new Date(
@@ -684,15 +684,17 @@ export class TrainingClassesService {
     while (cursor <= endUtc && result.length < maxSessions) {
       const jsDay = cursor.getUTCDay();
       const isoWeekday = jsDay === 0 ? 7 : jsDay;
+      const dateKey = cursor.toISOString().slice(0, 10);
       for (const slot of input.slots) {
         if (slot.weekday === isoWeekday && result.length < maxSessions) {
+          const sessionDate = new Date(cursor.getTime());
           result.push({
             trainingClassId: input.trainingClassId,
-            sessionDate: new Date(cursor.getTime()),
-            startTime: slot.startTime,
-            endTime: slot.endTime,
+            sessionDate,
+            recurrenceDate: sessionDate,
+            startsAt: new Date(`${dateKey}T${slot.startTime}:00+07:00`),
+            endsAt: new Date(`${dateKey}T${slot.endTime}:00+07:00`),
             roomId: input.roomId,
-            roomName: input.roomName,
             teacherId: input.teacherId,
           });
         }

@@ -17,7 +17,10 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { AttendanceService } from './attendance.service';
 import { CreateClassSessionDto } from './dto/create-class-session.dto';
-import { SaveAttendanceRecordsDto } from './dto/attendance-record.dto';
+import {
+  SaveAttendanceRecordsDto,
+  UpdateSingleAttendanceRecordDto,
+} from './dto/attendance-record.dto';
 import { ManagedSessionsQueryDto } from './dto/managed-sessions-query.dto';
 import { StudentCheckInDto } from './dto/student-check-in.dto';
 
@@ -91,7 +94,7 @@ export class AttendanceController {
   }
 
   @Get('sessions/:sessionId/check-in-code')
-  @ApiOperation({ summary: 'Lấy mã QR và mã số điểm danh 6 chữ số (tự đổi mỗi 60 giây)' })
+  @ApiOperation({ summary: 'Lấy thông tin phiên điểm danh QR/Mã đang mở' })
   getSessionCheckInCode(
     @Param('sessionId') sessionId: string,
     @Req() req: { user?: Partial<AuthenticatedActor> },
@@ -102,9 +105,35 @@ export class AttendanceController {
     );
   }
 
+  @Post('sessions/:sessionId/check-in/open')
+  @ApiOperation({ summary: 'Mở phiên điểm danh QR/Mã cho buổi học (OPEN)' })
+  openSessionCheckIn(
+    @Param('sessionId') sessionId: string,
+    @Body() body: { onTimeMinutes?: number; expiresMinutes?: number } | undefined,
+    @Req() req: { user?: Partial<AuthenticatedActor> },
+  ) {
+    return this.attendanceService.openSessionCheckIn(
+      sessionId,
+      this.getActor(req.user),
+      body,
+    );
+  }
+
+  @Post('sessions/:sessionId/check-in/close')
+  @ApiOperation({ summary: 'Đóng & chốt phiên điểm danh QR/Mã (CLOSED, tự đánh Vắng học viên chưa quét)' })
+  closeSessionCheckIn(
+    @Param('sessionId') sessionId: string,
+    @Req() req: { user?: Partial<AuthenticatedActor> },
+  ) {
+    return this.attendanceService.closeSessionCheckIn(
+      sessionId,
+      this.getActor(req.user),
+    );
+  }
+
   @Post('check-in')
   @Roles(UserRole.STUDENT)
-  @ApiOperation({ summary: 'Học viên tự điểm danh bằng mã 6 số hoặc quét mã QR' })
+  @ApiOperation({ summary: 'Học viên tự điểm danh bằng mã 6 ký tự hoặc quét mã QR' })
   studentCheckIn(
     @Body() dto: StudentCheckInDto,
     @Req() req: { user?: Partial<AuthenticatedActor> },
@@ -112,6 +141,22 @@ export class AttendanceController {
     return this.attendanceService.studentCheckIn(
       this.getActor(req.user).userId,
       dto.code,
+    );
+  }
+
+  @Patch('sessions/:sessionId/records/:enrollmentId')
+  @ApiOperation({ summary: 'Cập nhật trạng thái điểm danh đơn lẻ cho 1 học viên' })
+  updateSingleRecord(
+    @Param('sessionId') sessionId: string,
+    @Param('enrollmentId') enrollmentId: string,
+    @Body() dto: UpdateSingleAttendanceRecordDto,
+    @Req() req: { user?: Partial<AuthenticatedActor> },
+  ) {
+    return this.attendanceService.updateSingleRecord(
+      sessionId,
+      enrollmentId,
+      this.getActor(req.user),
+      dto.status,
     );
   }
 

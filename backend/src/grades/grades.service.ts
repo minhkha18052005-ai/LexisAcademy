@@ -84,6 +84,12 @@ export class GradesService {
             name: true,
             course: { select: { code: true, name: true } },
             assessments: {
+              where: {
+                AND: [
+                  { OR: [{ learningAssignment: { is: null } }, { learningAssignment: { is: { isPublished: true } } }] },
+                  { OR: [{ learningQuiz: { is: null } }, { learningQuiz: { is: { isPublished: true } } }] },
+                ],
+              },
               orderBy: { createdAt: 'asc' },
               select: assessmentFields,
             },
@@ -121,6 +127,12 @@ export class GradesService {
                     name: true,
                     course: { select: { code: true, name: true } },
                     assessments: {
+                      where: {
+                        AND: [
+                          { OR: [{ learningAssignment: { is: null } }, { learningAssignment: { is: { isPublished: true } } }] },
+                          { OR: [{ learningQuiz: { is: null } }, { learningQuiz: { is: { isPublished: true } } }] },
+                        ],
+                      },
                       orderBy: { createdAt: 'asc' },
                       select: assessmentFields,
                     },
