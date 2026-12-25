@@ -5787,7 +5787,7 @@ a:focus-visible {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--bg-canvas, #f8fafc);
+  background: var(--canvas, #f8fafc);
   color: var(--text-primary, #0f172a);
 }
 
@@ -6361,7 +6361,7 @@ a:focus-visible {
   padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm, 8px);
-  background: var(--bg-canvas, #ffffff);
+  background: var(--canvas, #ffffff);
   color: var(--text-primary);
   font: inherit;
   font-size: 14px;
