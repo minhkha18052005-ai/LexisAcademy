@@ -1030,6 +1030,7 @@ export interface SessionCheckInCode {
   topic: string | null
   code: string
   qrPayload: string
+  qrDataUrl: string
   expiresAt: string
   remainingSeconds: number
   rotationSeconds: number

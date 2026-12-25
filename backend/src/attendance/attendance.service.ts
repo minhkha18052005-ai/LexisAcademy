@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import * as QRCode from 'qrcode';
 import {
   BadRequestException,
   ConflictException,
@@ -499,6 +500,12 @@ export class AttendanceService {
     const windowIdx = Math.floor(now / windowMs);
     const expiresAtMs = (windowIdx + 1) * windowMs;
     const code = this.computeSessionCode(session.id, windowIdx);
+    const qrPayload = `LEXIS-ATT:${session.id}:${code}`;
+    const qrDataUrl = await QRCode.toDataURL(qrPayload, {
+      width: 200,
+      margin: 2,
+      errorCorrectionLevel: 'M',
+    });
 
     return {
       sessionId: session.id,
@@ -507,7 +514,8 @@ export class AttendanceService {
       sessionDate: session.sessionDate,
       topic: session.topic,
       code,
-      qrPayload: `LEXIS-ATT:${session.id}:${code}`,
+      qrPayload,
+      qrDataUrl,
       expiresAt: new Date(expiresAtMs).toISOString(),
       remainingSeconds: Math.max(1, Math.ceil((expiresAtMs - now) / 1000)),
       rotationSeconds: 60,

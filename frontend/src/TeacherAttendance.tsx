@@ -395,7 +395,7 @@ export default function TeacherAttendance({
             <div className="att-qr-grid">
               <div className="att-qr-image-wrap">
                 <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=8&data=${encodeURIComponent(qrData.qrPayload)}`}
+                  src={qrData.qrDataUrl}
                   alt={`Mã QR điểm danh lớp ${qrData.classCode}`}
                   width={184}
                   height={184}
