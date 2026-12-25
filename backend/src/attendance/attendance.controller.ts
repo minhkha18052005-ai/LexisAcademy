@@ -19,6 +19,7 @@ import { AttendanceService } from './attendance.service';
 import { CreateClassSessionDto } from './dto/create-class-session.dto';
 import { SaveAttendanceRecordsDto } from './dto/attendance-record.dto';
 import { ManagedSessionsQueryDto } from './dto/managed-sessions-query.dto';
+import { StudentCheckInDto } from './dto/student-check-in.dto';
 
 interface AuthenticatedActor {
   userId: string;
@@ -86,6 +87,31 @@ export class AttendanceController {
       classId,
       this.getActor(req.user),
       dto,
+    );
+  }
+
+  @Get('sessions/:sessionId/check-in-code')
+  @ApiOperation({ summary: 'Lấy mã QR và mã số điểm danh 6 chữ số (tự đổi mỗi 60 giây)' })
+  getSessionCheckInCode(
+    @Param('sessionId') sessionId: string,
+    @Req() req: { user?: Partial<AuthenticatedActor> },
+  ) {
+    return this.attendanceService.getSessionCheckInCode(
+      sessionId,
+      this.getActor(req.user),
+    );
+  }
+
+  @Post('check-in')
+  @Roles(UserRole.STUDENT)
+  @ApiOperation({ summary: 'Học viên tự điểm danh bằng mã 6 số hoặc quét mã QR' })
+  studentCheckIn(
+    @Body() dto: StudentCheckInDto,
+    @Req() req: { user?: Partial<AuthenticatedActor> },
+  ) {
+    return this.attendanceService.studentCheckIn(
+      this.getActor(req.user).userId,
+      dto.code,
     );
   }
 

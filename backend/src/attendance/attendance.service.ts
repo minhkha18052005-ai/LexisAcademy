@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -469,6 +470,192 @@ export class AttendanceService {
   private toWeekday(value: Date): number {
     const weekday = value.getUTCDay();
     return weekday === 0 ? 7 : weekday;
+  }
+
+  async getSessionCheckInCode(sessionId: string, actor: AttendanceActor) {
+    const session = await this.prisma.classSession.findUnique({
+      where: { id: sessionId },
+      include: {
+        trainingClass: {
+          select: { id: true, code: true, name: true, teacherId: true },
+        },
+      },
+    });
+    if (!session) {
+      throw new NotFoundException('Không tìm thấy buổi học');
+    }
+    if (
+      actor.role === UserRole.TEACHER &&
+      session.trainingClass.teacherId !== actor.userId
+    ) {
+      throw new NotFoundException('Không tìm thấy buổi học');
+    }
+    if (session.status === ClassSessionStatus.CANCELLED) {
+      throw new BadRequestException('Không thể tạo mã điểm danh cho buổi học đã hủy');
+    }
+
+    const now = Date.now();
+    const windowMs = 60_000;
+    const windowIdx = Math.floor(now / windowMs);
+    const expiresAtMs = (windowIdx + 1) * windowMs;
+    const code = this.computeSessionCode(session.id, windowIdx);
+
+    return {
+      sessionId: session.id,
+      classCode: session.trainingClass.code,
+      className: session.trainingClass.name,
+      sessionDate: session.sessionDate,
+      topic: session.topic,
+      code,
+      qrPayload: `LEXIS-ATT:${session.id}:${code}`,
+      expiresAt: new Date(expiresAtMs).toISOString(),
+      remainingSeconds: Math.max(1, Math.ceil((expiresAtMs - now) / 1000)),
+      rotationSeconds: 60,
+    };
+  }
+
+  async studentCheckIn(studentId: string, rawInput: string) {
+    const trimmed = rawInput.trim();
+    let targetSessionId: string | null = null;
+    let submittedCode = trimmed.replace(/\s+/g, '');
+
+    if (trimmed.startsWith('LEXIS-ATT:')) {
+      const parts = trimmed.split(':');
+      if (parts.length === 3 && parts[1] && /^\d{6}$/.test(parts[2])) {
+        targetSessionId = parts[1];
+        submittedCode = parts[2];
+      }
+    }
+
+    if (!/^\d{6}$/.test(submittedCode)) {
+      throw new BadRequestException('Mã điểm danh phải gồm đúng 6 chữ số hoặc mã QR hợp lệ');
+    }
+
+    const enrollments = await this.prisma.enrollment.findMany({
+      where: {
+        studentId,
+        status: EnrollmentStatus.CONFIRMED,
+      },
+      select: {
+        id: true,
+        trainingClassId: true,
+        trainingClass: { select: { code: true, name: true } },
+      },
+    });
+    if (enrollments.length === 0) {
+      throw new BadRequestException('Bạn chưa có lớp học đang theo học để điểm danh');
+    }
+
+    const classIds = enrollments.map((e) => e.trainingClassId);
+    const sessions = await this.prisma.classSession.findMany({
+      where: {
+        trainingClassId: { in: classIds },
+        status: { not: ClassSessionStatus.CANCELLED },
+        ...(targetSessionId ? { id: targetSessionId } : {}),
+      },
+      select: {
+        id: true,
+        trainingClassId: true,
+        sessionDate: true,
+        topic: true,
+      },
+    });
+
+    const now = Date.now();
+    const windowMs = 60_000;
+    const currentWindow = Math.floor(now / windowMs);
+    const elapsedInWindowMs = now - currentWindow * windowMs;
+    const candidateWindows =
+      elapsedInWindowMs <= 5_000 ? [currentWindow, currentWindow - 1] : [currentWindow];
+
+    let matchedSession: (typeof sessions)[number] | null = null;
+    for (const session of sessions) {
+      for (const win of candidateWindows) {
+        const expected = this.computeSessionCode(session.id, win);
+        if (this.safeEqualCode(expected, submittedCode)) {
+          matchedSession = session;
+          break;
+        }
+      }
+      if (matchedSession) break;
+    }
+
+    if (!matchedSession) {
+      throw new BadRequestException(
+        'Mã điểm danh không đúng hoặc đã hết hạn (mã tự làm mới mỗi 60 giây).',
+      );
+    }
+
+    const enrollment = enrollments.find(
+      (e) => e.trainingClassId === matchedSession.trainingClassId,
+    )!;
+
+    const existing = await this.prisma.attendanceRecord.findUnique({
+      where: {
+        sessionId_enrollmentId: {
+          sessionId: matchedSession.id,
+          enrollmentId: enrollment.id,
+        },
+      },
+    });
+
+    if (existing?.status === AttendanceStatus.EXCUSED) {
+      return {
+        status: AttendanceStatus.EXCUSED,
+        alreadyCheckedIn: true,
+        sessionId: matchedSession.id,
+        classCode: enrollment.trainingClass.code,
+        className: enrollment.trainingClass.name,
+        sessionDate: matchedSession.sessionDate,
+        message: 'Buổi học này đã được ghi nhận vắng có phép.',
+      };
+    }
+
+    const alreadyCheckedIn = existing?.status === AttendanceStatus.PRESENT;
+    if (!alreadyCheckedIn) {
+      await this.prisma.attendanceRecord.upsert({
+        where: {
+          sessionId_enrollmentId: {
+            sessionId: matchedSession.id,
+            enrollmentId: enrollment.id,
+          },
+        },
+        update: { status: AttendanceStatus.PRESENT },
+        create: {
+          sessionId: matchedSession.id,
+          enrollmentId: enrollment.id,
+          status: AttendanceStatus.PRESENT,
+        },
+      });
+    }
+
+    return {
+      status: AttendanceStatus.PRESENT,
+      alreadyCheckedIn,
+      sessionId: matchedSession.id,
+      classCode: enrollment.trainingClass.code,
+      className: enrollment.trainingClass.name,
+      sessionDate: matchedSession.sessionDate,
+      topic: matchedSession.topic,
+      message: alreadyCheckedIn
+        ? `Bạn đã điểm danh có mặt lớp ${enrollment.trainingClass.code} trước đó.`
+        : `Điểm danh thành công lớp ${enrollment.trainingClass.code}!`,
+    };
+  }
+
+  private computeSessionCode(sessionId: string, windowIdx: number): string {
+    const secret = `${process.env.JWT_SECRET || 'lexis-attendance-secret'}:attendance-qr-v1`;
+    const digest = createHmac('sha256', secret)
+      .update(`${sessionId}:${windowIdx}`)
+      .digest();
+    const numeric = digest.readUInt32BE(0) % 1_000_000;
+    return numeric.toString().padStart(6, '0');
+  }
+
+  private safeEqualCode(a: string, b: string): boolean {
+    const ba = Buffer.from(a, 'utf8');
+    const bb = Buffer.from(b, 'utf8');
+    return ba.length === bb.length && timingSafeEqual(ba, bb);
   }
 
   private hasPrismaCode(error: unknown, code: string): boolean {

@@ -7134,3 +7134,400 @@ a:focus-visible {
     flex-direction: column;
   }
 }
+
+/* --- Spacious Attendance Roster & QR/Code Check-in --- */
+.att-class-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 22px 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 12px);
+}
+
+.att-class-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.att-class-header h3 {
+  margin: 4px 0 4px;
+  font-size: 18px;
+  color: var(--text-primary);
+}
+
+.att-class-meta,
+.att-muted {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.att-student-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.att-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.att-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.att-session-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 280px;
+  flex: 1 1 320px;
+}
+
+.att-session-picker label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.att-session-picker select {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--canvas);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+}
+
+.att-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.att-create-card {
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 10px);
+  background: var(--surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.att-qr-card {
+  padding: 20px 22px;
+  border: 1px solid color-mix(in srgb, var(--brand-primary) 32%, var(--border));
+  border-radius: var(--radius-lg, 12px);
+  background: color-mix(in srgb, var(--brand-primary) 4%, var(--surface));
+}
+
+.att-qr-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px;
+}
+
+.att-qr-image-wrap {
+  padding: 10px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.att-qr-info {
+  flex: 1 1 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.att-qr-badge {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--brand-primary) 14%, transparent);
+  color: var(--brand-primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.att-qr-label {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.att-qr-code-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.att-qr-digits {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 36px;
+  line-height: 1.1;
+  letter-spacing: 0.12em;
+  color: var(--text-primary);
+}
+
+.att-qr-countdown-bar {
+  height: 6px;
+  width: 100%;
+  max-width: 340px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+
+.att-qr-countdown-fill {
+  height: 100%;
+  background: var(--brand-primary);
+  transition: width 0.9s linear;
+}
+
+.att-qr-timer {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.att-warning-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid color-mix(in srgb, #d97706 38%, var(--border));
+  background: color-mix(in srgb, #d97706 8%, var(--surface));
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.att-roster-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 10px);
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.att-roster-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+
+.att-roster-sub {
+  margin-left: 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.att-roster-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.att-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.att-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.att-table th {
+  text-align: left;
+  padding: 12px 18px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.att-table td {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.att-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.att-table tbody tr:hover {
+  background: var(--surface-subtle);
+}
+
+.att-col-num {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.att-student-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.att-student-cell strong {
+  font-size: 14.5px;
+  color: var(--text-primary);
+}
+
+.att-student-cell span {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.att-status-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.att-status-pill {
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--canvas);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.att-status-pill:hover {
+  border-color: var(--brand-primary);
+  color: var(--text-primary);
+}
+
+.att-status-pill.is-present.is-selected {
+  background: #16a34a;
+  border-color: #16a34a;
+  color: #ffffff;
+}
+
+.att-status-pill.is-late.is-selected {
+  background: #d97706;
+  border-color: #d97706;
+  color: #ffffff;
+}
+
+.att-status-pill.is-absent.is-selected {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+}
+
+.att-status-pill.is-excused.is-selected {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+.att-student-checkin {
+  padding: 20px 22px;
+  margin-bottom: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 12px);
+  background: var(--surface);
+}
+
+.att-student-checkin-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.att-student-checkin-head h3 {
+  margin: 0 0 4px;
+  font-size: 16.5px;
+  color: var(--text-primary);
+}
+
+.att-code-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.att-code-input {
+  flex: 1 1 240px;
+  max-width: 340px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--canvas);
+  color: var(--text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 18px;
+  letter-spacing: 0.12em;
+}
+
+.att-qr-scanner-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.att-qr-video-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.att-qr-video {
+  width: 100%;
+  max-width: 320px;
+  border-radius: var(--radius-md, 10px);
+  border: 1px solid var(--border);
+  background: #000000;
+}

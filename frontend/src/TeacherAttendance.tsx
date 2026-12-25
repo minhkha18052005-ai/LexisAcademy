@@ -1,20 +1,22 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import {
   createClassAttendanceSession,
-  getClassAttendanceWarnings,
   getClassAttendanceSessions,
+  getClassAttendanceWarnings,
+  getSessionCheckInCode,
   saveClassAttendance,
   type AttendanceStatus,
-  type ClassAttendanceWarnings,
   type ClassAttendanceSession,
+  type ClassAttendanceWarnings,
+  type SessionCheckInCode,
 } from './trainingClasses'
 import { downloadCsv } from './csv'
 
-const statusOptions: { value: AttendanceStatus; label: string }[] = [
-  { value: 'PRESENT', label: 'Có mặt' },
-  { value: 'ABSENT', label: 'Vắng' },
-  { value: 'LATE', label: 'Đi muộn' },
-  { value: 'EXCUSED', label: 'Vắng có phép' },
+const statusOptions: { value: AttendanceStatus; label: string; tone: string }[] = [
+  { value: 'PRESENT', label: 'Có mặt', tone: 'present' },
+  { value: 'LATE', label: 'Đi muộn', tone: 'late' },
+  { value: 'ABSENT', label: 'Vắng', tone: 'absent' },
+  { value: 'EXCUSED', label: 'Có phép', tone: 'excused' },
 ]
 
 function formatSessionDate(value: string) {
@@ -46,6 +48,10 @@ function safeFilename(value: string) {
   return value.replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'lop-hoc'
 }
 
+function formatCodeDisplay(code: string) {
+  return code.length === 6 ? `${code.slice(0, 3)} ${code.slice(3)}` : code
+}
+
 export default function TeacherAttendance({
   accessToken,
   classId,
@@ -67,29 +73,38 @@ export default function TeacherAttendance({
   const [warningsError, setWarningsError] = useState('')
   const [warningsRefreshKey, setWarningsRefreshKey] = useState(0)
   const [selectedSessionId, setSelectedSessionId] = useState('')
-  const [attendanceDraft, setAttendanceDraft] = useState<
-    Record<string, AttendanceStatus | ''>
-  >({})
-  const [sessionDate, setSessionDate] = useState(
-    getLocalDateInputValue(),
-  )
+  const [attendanceDraft, setAttendanceDraft] = useState<Record<string, AttendanceStatus | ''>>({})
+  const [sessionDate, setSessionDate] = useState(getLocalDateInputValue())
   const [topic, setTopic] = useState('')
+  const [showCreateForm, setShowCreateForm] = useState(false)
+  const [showQrPanel, setShowQrPanel] = useState(false)
+  const [qrData, setQrData] = useState<SessionCheckInCode | null>(null)
+  const [remainingSeconds, setRemainingSeconds] = useState(60)
+  const [qrError, setQrError] = useState('')
+  const [copiedCode, setCopiedCode] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [isCreating, setIsCreating] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
+  const loadSessions = useCallback(async (preserveSelectedId?: string) => {
+    const result = await getClassAttendanceSessions(accessToken, classId)
+    setSessions(result)
+    const todayStr = getLocalDateInputValue()
+    const target =
+      (preserveSelectedId ? result.find((s) => s.id === preserveSelectedId) : null) ??
+      result.find((s) => s.sessionDate.slice(0, 10) === todayStr) ??
+      result[0] ??
+      null
+    setSelectedSessionId(target?.id ?? '')
+    setAttendanceDraft(getDraft(target))
+  }, [accessToken, classId])
+
   useEffect(() => {
     let isActive = true
-
-    getClassAttendanceSessions(accessToken, classId)
-      .then((result) => {
-        if (!isActive) return
-        setSessions(result)
-        setSelectedSessionId(result[0]?.id ?? '')
-        setAttendanceDraft(getDraft(result[0] ?? null))
-      })
+    setIsLoading(true)
+    loadSessions()
       .catch((caughtError: unknown) => {
         if (isActive) {
           setError(
@@ -102,19 +117,13 @@ export default function TeacherAttendance({
       .finally(() => {
         if (isActive) setIsLoading(false)
       })
-
-    return () => {
-      isActive = false
-    }
-  }, [accessToken, classId])
+    return () => { isActive = false }
+  }, [loadSessions])
 
   useEffect(() => {
     let isActive = true
-
     getClassAttendanceWarnings(accessToken, classId)
-      .then((result) => {
-        if (isActive) setAttendanceWarnings(result)
-      })
+      .then((result) => { if (isActive) setAttendanceWarnings(result) })
       .catch((caughtError: unknown) => {
         if (isActive) {
           setWarningsError(
@@ -124,23 +133,74 @@ export default function TeacherAttendance({
           )
         }
       })
-      .finally(() => {
-        if (isActive) setIsWarningsLoading(false)
+      .finally(() => { if (isActive) setIsWarningsLoading(false) })
+    return () => { isActive = false }
+  }, [accessToken, classId, warningsRefreshKey])
+
+  // Live 60-second auto-rotating QR & 6-digit code
+  const fetchQrCode = useCallback(async (sessionId: string) => {
+    setQrError('')
+    try {
+      const data = await getSessionCheckInCode(accessToken, sessionId)
+      setQrData(data)
+      setRemainingSeconds(data.remainingSeconds)
+    } catch (caught) {
+      setQrError(caught instanceof Error ? caught.message : 'Không thể tạo mã điểm danh')
+    }
+  }, [accessToken])
+
+  useEffect(() => {
+    if (!showQrPanel || !selectedSessionId) return
+    void fetchQrCode(selectedSessionId)
+
+    const tickTimer = window.setInterval(() => {
+      setRemainingSeconds((prev) => {
+        if (prev <= 1) {
+          void fetchQrCode(selectedSessionId)
+          return 60
+        }
+        return prev - 1
       })
+    }, 1000)
+
+    // Auto-refresh roster every 10s while QR check-in is open so teacher sees students appear live
+    const syncTimer = window.setInterval(() => {
+      void getClassAttendanceSessions(accessToken, classId).then((fresh) => {
+        setSessions(fresh)
+        const cur = fresh.find((s) => s.id === selectedSessionId)
+        if (cur) {
+          setAttendanceDraft((prev) => {
+            const next = { ...prev }
+            for (const rec of cur.records) {
+              if (rec.status && !next[rec.enrollmentId]) {
+                next[rec.enrollmentId] = rec.status
+              }
+            }
+            return next
+          })
+        }
+      }).catch(() => {})
+    }, 10_000)
 
     return () => {
-      isActive = false
+      window.clearInterval(tickTimer)
+      window.clearInterval(syncTimer)
     }
-  }, [accessToken, classId, warningsRefreshKey])
+  }, [showQrPanel, selectedSessionId, fetchQrCode, accessToken, classId])
 
   const selectedSession =
     sessions.find((session) => session.id === selectedSessionId) ?? null
   const completeDraft = Boolean(
     selectedSession?.records.length &&
-      selectedSession.records.every(
-        (record) => attendanceDraft[record.enrollmentId],
-      ),
+      selectedSession.records.every((record) => attendanceDraft[record.enrollmentId]),
   )
+
+  const markedInSession = selectedSession
+    ? selectedSession.records.filter((r) => Boolean(attendanceDraft[r.enrollmentId])).length
+    : 0
+  const presentInSession = selectedSession
+    ? selectedSession.records.filter((r) => attendanceDraft[r.enrollmentId] === 'PRESENT').length
+    : 0
 
   function selectSession(nextSessionId: string) {
     const nextSession = sessions.find((session) => session.id === nextSessionId)
@@ -148,6 +208,15 @@ export default function TeacherAttendance({
     setAttendanceDraft(getDraft(nextSession ?? null))
     setError('')
     setNotice('')
+  }
+
+  function markAllPresent() {
+    if (!selectedSession) return
+    const next: Record<string, AttendanceStatus | ''> = {}
+    for (const rec of selectedSession.records) {
+      next[rec.enrollmentId] = attendanceDraft[rec.enrollmentId] === 'EXCUSED' ? 'EXCUSED' : 'PRESENT'
+    }
+    setAttendanceDraft(next)
   }
 
   function exportAttendance() {
@@ -161,7 +230,6 @@ export default function TeacherAttendance({
         record.status ? statusOptions.find((option) => option.value === record.status)?.label : 'Chưa ghi nhận',
       ]),
     )
-
     downloadCsv(
       `diem-danh-${safeFilename(classCode)}.csv`,
       ['Ngày buổi học', 'Mã lớp', 'Họ tên học viên', 'Email học viên', 'Nội dung buổi học', 'Trạng thái'],
@@ -174,7 +242,6 @@ export default function TeacherAttendance({
     setError('')
     setNotice('')
     setIsCreating(true)
-
     try {
       const created = await createClassAttendanceSession(accessToken, classId, {
         sessionDate,
@@ -184,13 +251,10 @@ export default function TeacherAttendance({
       setSelectedSessionId(created.id)
       setAttendanceDraft(getDraft(created))
       setTopic('')
-      setNotice('Đã tạo buổi học. Hãy ghi nhận trạng thái cho từng học viên.')
+      setShowCreateForm(false)
+      setNotice('Đã tạo buổi điểm danh mới.')
     } catch (caughtError) {
-      setError(
-        caughtError instanceof Error
-          ? caughtError.message
-          : 'Không thể tạo buổi học',
-      )
+      setError(caughtError instanceof Error ? caughtError.message : 'Không thể tạo buổi học')
     } finally {
       setIsCreating(false)
     }
@@ -198,11 +262,9 @@ export default function TeacherAttendance({
 
   async function handleSaveAttendance() {
     if (!selectedSession || !completeDraft) return
-
     setError('')
     setNotice('')
     setIsSaving(true)
-
     try {
       const saved = await saveClassAttendance(
         accessToken,
@@ -221,68 +283,76 @@ export default function TeacherAttendance({
       setWarningsRefreshKey((current) => current + 1)
       setNotice('Đã lưu điểm danh cho buổi học.')
     } catch (caughtError) {
-      setError(
-        caughtError instanceof Error
-          ? caughtError.message
-          : 'Không thể lưu điểm danh',
-      )
+      setError(caughtError instanceof Error ? caughtError.message : 'Không thể lưu điểm danh')
     } finally {
       setIsSaving(false)
     }
   }
 
+  function handleCopyCode() {
+    if (!qrData) return
+    void navigator.clipboard?.writeText(qrData.code)
+    setCopiedCode(true)
+    window.setTimeout(() => setCopiedCode(false), 1800)
+  }
+
   return (
-    <section className="attendance-panel" aria-label={`Điểm danh lớp ${classCode}`}>
-      <div className="teacher-roster-heading">
-        <h4>Điểm danh</h4>
-        <div className="attendance-heading-actions">
-          {sessions.length > 0 && (
-            <button
-              className="secondary-button attendance-export-button"
-              type="button"
-              onClick={exportAttendance}
+    <section className="att-workspace" aria-label={`Điểm danh lớp ${classCode}`}>
+      {/* Top Toolbar */}
+      <div className="att-toolbar">
+        <div className="att-session-picker">
+          <label htmlFor={`attendance-session-${classId}`}>Buổi học ({sessions.length})</label>
+          {sessions.length > 0 ? (
+            <select
+              id={`attendance-session-${classId}`}
+              value={selectedSessionId}
+              onChange={(event) => selectSession(event.target.value)}
             >
+              {sessions.map((session) => (
+                <option key={session.id} value={session.id}>
+                  {formatSessionDate(session.sessionDate)}
+                  {session.topic ? ` · ${session.topic}` : ''}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="att-muted">Chưa có buổi học nào</span>
+          )}
+        </div>
+
+        <div className="att-toolbar-actions">
+          {selectedSession && (
+            <button
+              className={showQrPanel ? 'primary-button' : 'secondary-button'}
+              type="button"
+              onClick={() => setShowQrPanel((v) => !v)}
+            >
+              {showQrPanel ? 'Ẩn mã QR / Code' : 'Mở mã QR / Code (60s)'}
+            </button>
+          )}
+          {confirmedStudentCount > 0 && (
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => setShowCreateForm((v) => !v)}
+            >
+              {showCreateForm ? 'Đóng tạo buổi' : '+ Tạo buổi mới'}
+            </button>
+          )}
+          {sessions.length > 0 && (
+            <button className="secondary-button" type="button" onClick={exportAttendance}>
               Xuất CSV
             </button>
           )}
-          <span className="enrollment-count">{sessions.length}</span>
         </div>
       </div>
 
       {error && <p className="enrollments-error" role="alert">{error}</p>}
       {notice && <p className="success-message" role="status">{notice}</p>}
 
-      <aside className="attendance-warning-panel" aria-label="Cảnh báo chuyên cần">
-        <h4>Cảnh báo chuyên cần</h4>
-        <p className="enrollments-message">
-          Ngưỡng hiện tại: vắng trên {attendanceWarnings?.thresholdPercent ?? 20}% sau ít nhất {attendanceWarnings?.minMarkedSessions ?? 3} buổi đã điểm danh. Buổi học bù không tính vào tỷ lệ này.
-        </p>
-        {warningsError ? (
-          <p className="enrollments-error" role="alert">{warningsError}</p>
-        ) : isWarningsLoading ? (
-          <p className="enrollments-message">Đang kiểm tra chuyên cần…</p>
-        ) : attendanceWarnings?.items.length ? (
-          <ul className="attendance-record-list">
-            {attendanceWarnings.items.map((warning) => (
-              <li className="attendance-record" key={warning.enrollmentId}>
-                <strong>{warning.studentName}</strong>
-                <span>
-                  Vắng {warning.absentCount}/{warning.markedSessions} buổi đã điểm danh ({warning.absentRatePercent}%).
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="enrollments-message">Chưa có học viên nào vượt ngưỡng cảnh báo.</p>
-        )}
-      </aside>
-
-      {confirmedStudentCount === 0 ? (
-        <p className="enrollments-message">
-          Cần có học viên được xác nhận trước khi tạo buổi điểm danh.
-        </p>
-      ) : (
-        <form className="attendance-create-form" onSubmit={handleCreateSession}>
+      {/* Collapsible Create Session Form */}
+      {showCreateForm && confirmedStudentCount > 0 && (
+        <form className="att-create-card" onSubmit={handleCreateSession}>
           <div className="attendance-create-fields">
             <div>
               <label htmlFor={`attendance-date-${classId}`}>Ngày buổi học</label>
@@ -297,84 +367,149 @@ export default function TeacherAttendance({
               />
             </div>
             <div>
-              <label htmlFor={`attendance-topic-${classId}`}>Nội dung (không bắt buộc)</label>
+              <label htmlFor={`attendance-topic-${classId}`}>Nội dung buổi học</label>
               <input
                 id={`attendance-topic-${classId}`}
                 type="text"
                 value={topic}
                 onChange={(event) => setTopic(event.target.value)}
                 maxLength={120}
-                placeholder="Ví dụ: Unit 1 - Introductions"
+                placeholder="Ví dụ: Unit 7 – Thực hành kỹ năng"
               />
             </div>
           </div>
-          <button className="secondary-button" type="submit" disabled={isCreating}>
+          <button className="primary-button" type="submit" disabled={isCreating}>
             {isCreating ? 'Đang tạo…' : 'Tạo buổi điểm danh'}
           </button>
         </form>
       )}
 
+      {/* Live 60s QR & Code Check-in Panel */}
+      {showQrPanel && selectedSession && (
+        <div className="att-qr-card" aria-label="Mã QR và mã số điểm danh học viên">
+          {qrError ? (
+            <p className="enrollments-error" role="alert">{qrError}</p>
+          ) : !qrData ? (
+            <p className="enrollments-message">Đang tạo mã điểm danh…</p>
+          ) : (
+            <div className="att-qr-grid">
+              <div className="att-qr-image-wrap">
+                <img
+                  src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=8&data=${encodeURIComponent(qrData.qrPayload)}`}
+                  alt={`Mã QR điểm danh lớp ${qrData.classCode}`}
+                  width={184}
+                  height={184}
+                />
+              </div>
+              <div className="att-qr-info">
+                <span className="att-qr-badge">Tự làm mới mỗi 60 giây</span>
+                <p className="att-qr-label">Mã điểm danh buổi {formatSessionDate(qrData.sessionDate)}</p>
+                <div className="att-qr-code-row">
+                  <strong className="att-qr-digits">{formatCodeDisplay(qrData.code)}</strong>
+                  <button className="secondary-button" type="button" onClick={handleCopyCode}>
+                    {copiedCode ? 'Đã sao chép' : 'Sao chép mã'}
+                  </button>
+                </div>
+                <div className="att-qr-countdown-bar" aria-hidden="true">
+                  <div
+                    className="att-qr-countdown-fill"
+                    style={{ width: `${Math.max(2, Math.round((remainingSeconds / 60) * 100))}%` }}
+                  />
+                </div>
+                <p className="att-qr-timer">
+                  Hết hạn sau <strong>{remainingSeconds} giây</strong> · Học viên quét QR hoặc nhập mã 6 số tại mục <em>Điểm danh</em>.
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Compact Attendance Warning Banner (only if warnings exist) */}
+      {!isWarningsLoading && !warningsError && attendanceWarnings && attendanceWarnings.items.length > 0 && (
+        <aside className="att-warning-strip" aria-label="Cảnh báo chuyên cần">
+          <strong>Cảnh báo chuyên cần (&gt;{attendanceWarnings.thresholdPercent}% vắng):</strong>
+          <span>
+            {attendanceWarnings.items
+              .map((w) => `${w.studentName} (${w.absentCount}/${w.markedSessions} buổi · ${w.absentRatePercent}%)`)
+              .join(' · ')}
+          </span>
+        </aside>
+      )}
+
+      {/* Spacious Breathable Attendance Roster Table */}
       {isLoading ? (
-        <p className="enrollments-message">Đang tải buổi học…</p>
-      ) : sessions.length === 0 ? (
+        <p className="enrollments-message">Đang tải danh sách điểm danh…</p>
+      ) : !selectedSession ? (
         <p className="enrollments-message">Lớp chưa có buổi điểm danh nào.</p>
       ) : (
-        <div className="attendance-session">
-          <label htmlFor={`attendance-session-${classId}`}>Chọn buổi học</label>
-          <select
-            id={`attendance-session-${classId}`}
-            value={selectedSessionId}
-            onChange={(event) => selectSession(event.target.value)}
-          >
-            {sessions.map((session) => (
-              <option key={session.id} value={session.id}>
-                {formatSessionDate(session.sessionDate)}
-                {session.topic ? ` · ${session.topic}` : ''}
-              </option>
-            ))}
-          </select>
-
-          {selectedSession && (
-            <>
-              <ul className="attendance-record-list">
-                {selectedSession.records.map((record) => (
-                  <li className="attendance-record" key={record.id}>
-                    <div>
-                      <strong>{record.enrollment.student.fullName}</strong>
-                      <span>{record.enrollment.student.email}</span>
-                    </div>
-                    <select
-                      aria-label={`Trạng thái điểm danh: ${record.enrollment.student.fullName}`}
-                      value={attendanceDraft[record.enrollmentId] ?? ''}
-                      onChange={(event) =>
-                        setAttendanceDraft((current) => ({
-                          ...current,
-                          [record.enrollmentId]: event.target.value as
-                            | AttendanceStatus
-                            | '',
-                        }))
-                      }
-                    >
-                      <option value="">Chưa ghi nhận</option>
-                      {statusOptions.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                  </li>
-                ))}
-              </ul>
+        <div className="att-roster-card">
+          <div className="att-roster-head">
+            <div>
+              <strong>Danh sách điểm danh ({markedInSession}/{selectedSession.records.length} đã chọn)</strong>
+              <span className="att-roster-sub">Có mặt: {presentInSession}</span>
+            </div>
+            <div className="att-roster-actions">
+              <button className="secondary-button" type="button" onClick={markAllPresent}>
+                Đánh dấu tất cả có mặt
+              </button>
               <button
-                className="primary-button attendance-save-button"
+                className="primary-button"
                 type="button"
                 onClick={() => void handleSaveAttendance()}
                 disabled={!completeDraft || isSaving}
               >
                 {isSaving ? 'Đang lưu…' : 'Lưu điểm danh'}
               </button>
-            </>
-          )}
+            </div>
+          </div>
+
+          <div className="att-table-wrap">
+            <table className="att-table">
+              <thead>
+                <tr>
+                  <th style={{ width: 48 }}>#</th>
+                  <th>Học viên</th>
+                  <th style={{ width: 380 }}>Trạng thái điểm danh</th>
+                </tr>
+              </thead>
+              <tbody>
+                {selectedSession.records.map((record, idx) => {
+                  const currentStatus = attendanceDraft[record.enrollmentId] ?? ''
+                  return (
+                    <tr key={record.id}>
+                      <td className="att-col-num">{idx + 1}</td>
+                      <td>
+                        <div className="att-student-cell">
+                          <strong>{record.enrollment.student.fullName}</strong>
+                          <span>{record.enrollment.student.email}</span>
+                        </div>
+                      </td>
+                      <td>
+                        <div className="att-status-group" role="group" aria-label={`Trạng thái: ${record.enrollment.student.fullName}`}>
+                          {statusOptions.map((option) => (
+                            <button
+                              key={option.value}
+                              type="button"
+                              className={`att-status-pill is-${option.tone}${currentStatus === option.value ? ' is-selected' : ''}`}
+                              onClick={() =>
+                                setAttendanceDraft((current) => ({
+                                  ...current,
+                                  [record.enrollmentId]: option.value,
+                                }))
+                              }
+                            >
+                              {option.label}
+                            </button>
+                          ))}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </section>

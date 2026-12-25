@@ -1021,3 +1021,56 @@ export async function decideSessionChangeRequest(
   if (!response.ok) throw new Error(await readTrainingClassError(response, 'Không thể xử lý đề xuất'))
   return (await response.json()) as { id: string; status: SessionChangeRequestStatus }
 }
+
+export interface SessionCheckInCode {
+  sessionId: string
+  classCode: string
+  className: string
+  sessionDate: string
+  topic: string | null
+  code: string
+  qrPayload: string
+  expiresAt: string
+  remainingSeconds: number
+  rotationSeconds: number
+}
+
+export interface StudentCheckInResult {
+  status: AttendanceStatus
+  alreadyCheckedIn: boolean
+  sessionId: string
+  classCode: string
+  className: string
+  sessionDate: string
+  topic?: string | null
+  message: string
+}
+
+export async function getSessionCheckInCode(
+  accessToken: string,
+  sessionId: string,
+): Promise<SessionCheckInCode> {
+  const response = await apiFetch(
+    `/api/attendance/sessions/${encodeURIComponent(sessionId)}/check-in-code`,
+    { headers: { Authorization: `Bearer ${accessToken}` } },
+  )
+  if (!response.ok) {
+    throw new Error(await readTrainingClassError(response, 'Không thể lấy mã điểm danh QR'))
+  }
+  return (await response.json()) as SessionCheckInCode
+}
+
+export async function studentCheckInAttendance(
+  accessToken: string,
+  code: string,
+): Promise<StudentCheckInResult> {
+  const response = await apiFetch('/api/attendance/check-in', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code }),
+  })
+  if (!response.ok) {
+    throw new Error(await readTrainingClassError(response, 'Không thể điểm danh bằng mã này'))
+  }
+  return (await response.json()) as StudentCheckInResult
+}

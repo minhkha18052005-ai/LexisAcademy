@@ -20,6 +20,7 @@ export default function TeacherAttendancePage({
   accessToken: string
 }) {
   const [classes, setClasses] = useState<TeachingClass[]>([])
+  const [selectedClassId, setSelectedClassId] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -48,6 +49,12 @@ export default function TeacherAttendancePage({
     }
   }, [accessToken])
 
+  const sortedClasses = [...classes].sort(
+    (a, b) => (b.enrollments.length - a.enrollments.length) || a.code.localeCompare(b.code),
+  )
+  const activeClass =
+    sortedClasses.find((c) => c.id === selectedClassId) ?? sortedClasses[0] ?? null
+
   return (
     <section className="enrollments-panel" aria-labelledby="teacher-attendance-page-title">
       <div className="enrollments-heading">
@@ -55,50 +62,55 @@ export default function TeacherAttendancePage({
           <p className="eyebrow">GIẢNG DẠY</p>
           <h2 id="teacher-attendance-page-title">Điểm danh theo lớp</h2>
         </div>
-        <span className="enrollment-count">{classes.length}</span>
+        <span className="enrollment-count">{classes.length} lớp</span>
       </div>
+
+      {!isLoading && sortedClasses.length > 1 && (
+        <div className="v2-sub-tabs" style={{ marginBottom: 16 }}>
+          {sortedClasses.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`v2-sub-tab${item.id === activeClass?.id ? ' is-active' : ''}`}
+              onClick={() => setSelectedClassId(item.id)}
+            >
+              {item.code} ({item.enrollments.length} HV)
+            </button>
+          ))}
+        </div>
+      )}
 
       {isLoading ? (
         <p className="enrollments-message">Đang tải các lớp được phân công…</p>
       ) : error ? (
         <p className="enrollments-error" role="alert">{error}</p>
-      ) : classes.length === 0 ? (
+      ) : !activeClass ? (
         <p className="enrollments-message">Chưa có lớp được phân công để điểm danh.</p>
       ) : (
-        <ul className="enrollment-list">
-          {classes.map((trainingClass) => (
-            <li className="enrollment-item" key={trainingClass.id}>
-              <div className="enrollment-item-heading">
-                <div>
-                  <p className="enrollment-course-code">
-                    {trainingClass.course.code} · {trainingClass.code}
-                  </p>
-                  <h3>{trainingClass.name}</h3>
-                </div>
-                <span className="enrollment-count">
-                  {trainingClass.enrollments.length}
-                </span>
-              </div>
-              <p className="enrollment-class">{trainingClass.course.name}</p>
-              <p className="enrollment-dates">
-                {formatDate(trainingClass.startDate)} – {formatDate(trainingClass.endDate)}
+        <article className="att-class-shell" key={activeClass.id}>
+          <header className="att-class-header">
+            <div>
+              <p className="enrollment-course-code">
+                {activeClass.course.code} · {activeClass.code}
               </p>
-              {formatClassSchedule(trainingClass) && (
-                <p className="enrollment-class">
-                  Lịch học: {formatClassSchedule(trainingClass)}
-                </p>
-              )}
-              <TeacherAttendance
-                accessToken={accessToken}
-                classId={trainingClass.id}
-                classCode={trainingClass.code}
-                startDate={trainingClass.startDate}
-                endDate={trainingClass.endDate}
-                confirmedStudentCount={trainingClass.enrollments.length}
-              />
-            </li>
-          ))}
-        </ul>
+              <h3>{activeClass.name}</h3>
+              <p className="att-class-meta">
+                {activeClass.course.name} · {formatDate(activeClass.startDate)} – {formatDate(activeClass.endDate)}
+                {formatClassSchedule(activeClass) ? ` · ${formatClassSchedule(activeClass)}` : ''}
+              </p>
+            </div>
+            <span className="att-student-pill">{activeClass.enrollments.length} học viên</span>
+          </header>
+
+          <TeacherAttendance
+            accessToken={accessToken}
+            classId={activeClass.id}
+            classCode={activeClass.code}
+            startDate={activeClass.startDate}
+            endDate={activeClass.endDate}
+            confirmedStudentCount={activeClass.enrollments.length}
+          />
+        </article>
       )}
     </section>
   )
