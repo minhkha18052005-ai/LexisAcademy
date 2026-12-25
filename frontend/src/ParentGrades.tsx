@@ -33,7 +33,6 @@ export default function ParentGrades({ accessToken }: { accessToken: string }) {
         <div><p className="eyebrow">GIA ĐÌNH</p><h2 id="parent-grades-title">Tiến độ học tập của con</h2></div>
         <span className="enrollment-count">{children.length}</span>
       </div>
-      <p className="enrollments-message">Xem từng bài đánh giá, nhận xét và điểm trung bình của các hồ sơ học viên được liên kết với tài khoản phụ huynh.</p>
       {error && <p className="enrollments-error" role="alert">{error}</p>}
       {error && <button className="secondary-button" type="button" onClick={() => {
         setError('')

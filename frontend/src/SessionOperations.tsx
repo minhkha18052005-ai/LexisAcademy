@@ -284,7 +284,6 @@ export default function SessionOperations({
         <div>
           <p className="eyebrow">VẬN HÀNH ĐÀO TẠO</p>
           <h2 id="session-operations-heading">Điều hành buổi học</h2>
-          <p>Quản lý từng buổi thực tế; lịch lặp của lớp vẫn được giữ riêng.</p>
         </div>
         <button className="secondary-button" type="button" onClick={() => void refresh()} disabled={isLoading || isSaving}>Tải lại</button>
       </header>

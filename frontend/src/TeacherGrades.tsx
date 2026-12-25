@@ -159,7 +159,6 @@ export default function TeacherGrades({ accessToken }: { accessToken: string }) 
         <div><p className="eyebrow">GIẢNG DẠY</p><h2 id="teacher-grades-title">Bài đánh giá và kết quả học tập</h2></div>
         <span className="enrollment-count">{classes.length}</span>
       </div>
-      <p className="enrollments-message">Tạo nhiều bài đánh giá cho từng lớp, nhập điểm theo thang điểm riêng và theo dõi điểm trung bình có trọng số. Điểm tổng kết cũ vẫn được giữ lại.</p>
       {error && <p className="enrollments-error" role="alert">{error}</p>}
       {notice && <p className="success-message" role="status">{notice}</p>}
       {isLoading ? <p className="enrollments-message">Đang tải lớp được phân công…</p> : classes.length === 0 ? (

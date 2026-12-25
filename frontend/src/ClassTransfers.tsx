@@ -236,11 +236,6 @@ export default function ClassTransfers({ accessToken, role }: Props) {
           </button>
         </div>
       </div>
-      <p className="action-center-note">
-        {isStaff
-          ? 'Khi duyệt, hệ thống giữ ghi danh lớp cũ ở trạng thái đã chuyển, tạo ghi danh mới trong cùng giao dịch và lưu toàn bộ lịch sử.'
-          : 'Hệ thống kiểm tra lịch, sĩ số và khoản học phí đang chờ. Các khoản thu, điểm và điểm danh vẫn gắn với lớp cũ; không tự chuyển học phí.'}
-      </p>
       {error && <p className="enrollments-error" role="alert">{error}</p>}
       {notice && <p className="enrollments-notice" role="status">{notice}</p>}
       {loading && <p className="enrollments-message" role="status">Đang tải yêu cầu chuyển lớp…</p>}

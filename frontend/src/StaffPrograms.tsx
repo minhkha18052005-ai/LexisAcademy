@@ -139,8 +139,6 @@ export default function StaffPrograms({ accessToken }: { accessToken: string }) 
         <span className="enrollment-count">{programs.length}</span>
       </div>
 
-      <p className="description">Nhóm các khóa học theo lộ trình; khóa học và trình độ được quản lý riêng trong từng chương trình.</p>
-
       <form className="class-form" onSubmit={handleCreate}>
         <h3>Tạo chương trình mới</h3>
         <div className="class-form-grid">

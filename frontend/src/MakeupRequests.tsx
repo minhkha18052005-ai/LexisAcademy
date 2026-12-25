@@ -213,7 +213,6 @@ export default function MakeupRequests({ accessToken, role }: Props) {
           <button className="secondary-button attendance-export-button" type="button" disabled={loading} onClick={refresh}>{loading ? 'Đang tải…' : 'Làm mới'}</button>
         </div>
       </div>
-      <p className="action-center-note">Ưu tiên buổi học bù cùng lớp. Lớp khác chỉ được đề xuất khi cùng khóa học, cùng nội dung bài và cùng thời lượng; hệ thống kiểm tra sức chứa và lịch. Buổi vắng gốc không bị sửa.</p>
       {error && <p className="enrollments-error" role="alert">{error}</p>}
       {notice && <p className="enrollments-notice" role="status">{notice}</p>}
       {loading && <p className="enrollments-message" role="status">Đang tải yêu cầu học bù…</p>}

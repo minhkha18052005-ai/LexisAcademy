@@ -183,11 +183,6 @@ export default function StaffPayments({
         <span className="enrollment-count">{total}</span>
       </div>
 
-      <p className="enrollments-message">
-        Chỉ ghi nhận khi trung tâm đã nhận khoản tiền. Đây là phiếu ngoại tuyến,
-        không phải giao dịch qua cổng online.
-      </p>
-
       {notice && <p className="success-message" role="status">{notice}</p>}
       {error && <p className="enrollments-error" role="alert">{error}</p>}
 
@@ -410,9 +405,6 @@ export default function StaffPayments({
         </div>
         <span className="enrollment-count">{vnpayTotal}</span>
       </div>
-      <p className="enrollments-message">
-        Đây là danh sách chỉ đọc. Trạng thái chỉ được cập nhật qua xác minh từ VNPAY; nhân viên không thể tự duyệt giao dịch.
-      </p>
       {vnpayError && <p className="enrollments-error" role="alert">{vnpayError}</p>}
       {vnpayLoading ? (
         <TableSkeleton cols={5} rows={4} label="Đang tải giao dịch VNPAY…" />

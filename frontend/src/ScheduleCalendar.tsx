@@ -299,12 +299,6 @@ export default function ScheduleCalendar({
         </span>
       </div>
 
-      <p className="schedule-calendar-note">
-        {isManagementCalendar
-          ? 'Lịch kết hợp lịch lặp với buổi học thực tế. Nhân viên quản lý trạng thái, giờ, giáo viên, phòng và lịch sử tại trang Điều hành buổi học.'
-          : 'Lịch kết hợp thời khóa biểu định kỳ với ngày giờ thực tế, thay đổi lịch và các buổi bị hủy của lớp đã phân quyền.'}
-      </p>
-
       <div className="schedule-calendar-filters">
         {role === 'PARENT' && childOptions.length > 0 && (
           <label>

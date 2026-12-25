@@ -151,12 +151,6 @@ export default function ActionCenter({ accessToken, role, onNavigate }: Props) {
         </div>
       </div>
 
-      {role === 'TEACHER' && (
-        <p className="action-center-note">
-          Trung tâm công việc tổng hợp điểm đánh giá còn thiếu và các buổi học bù đã duyệt được phân công. Hệ thống chưa lưu hạn chấm điểm.
-        </p>
-      )}
-
       {data.errors.map((error) => <p className="enrollments-error" role="alert" key={error}>{error}</p>)}
       {isLoading && <p className="enrollments-message" role="status">Đang tải công việc…</p>}
 

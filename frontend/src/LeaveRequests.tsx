@@ -152,11 +152,6 @@ export default function LeaveRequests({ accessToken, role }: Props) {
         </div>
       </div>
 
-      <p className="action-center-note">
-        {isStaff
-          ? 'Khi duyệt, hệ thống ghi trạng thái vắng có phép cho đúng buổi; đơn và người duyệt được giữ trong lịch sử.'
-          : 'Chỉ các buổi học thực tế đã được tạo trong lịch mới xuất hiện. Đơn đã gửi được giữ lại để tránh gửi trùng.'}
-      </p>
       {error && <p className="enrollments-error" role="alert">{error}</p>}
       {notice && <p className="enrollments-notice" role="status">{notice}</p>}
       {loading && <p className="enrollments-message" role="status">Đang tải thông tin đơn nghỉ…</p>}

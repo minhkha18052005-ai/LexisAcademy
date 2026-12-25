@@ -203,11 +203,6 @@ export default function CertificatesWorkspace({
         </div>
         <span className="enrollment-count">{count}</span>
       </div>
-      <p className="enrollments-message">
-        {isStaff
-          ? 'Chứng nhận chỉ được cấp cho ghi danh đã xác nhận thuộc lớp có trạng thái hoàn thành. Mỗi ghi danh chỉ có một mã xác minh.'
-          : 'Chứng nhận được cấp nội bộ sau khi lớp hoàn thành. Mã có thể được dùng để xác minh thông tin chứng nhận.'}
-      </p>
       {error && <p className="enrollments-error" role="alert">{error}</p>}
       {notice && <p className="success-message" role="status">{notice}</p>}
       {loading ? <p className="enrollments-message">Đang tải chứng nhận…</p> : isStaff ? (

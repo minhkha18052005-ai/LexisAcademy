@@ -79,7 +79,6 @@ export default function CourseReviewsWorkspace({ accessToken, role }: { accessTo
       <div className="section-heading">
         <div>
           <h2 id="course-reviews-heading">Đánh giá khóa học</h2>
-          <p className="quick-help-intro">{isStaff ? 'Xem phản hồi do học viên gửi sau khi hoàn thành lớp.' : 'Chia sẻ trải nghiệm sau khi lớp học đã hoàn thành. Bạn có thể cập nhật đánh giá của mình.'}</p>
         </div>
         <span className="feature-count">{isStaff ? `${total} đánh giá` : `${studentItems.length} lớp`}</span>
       </div>

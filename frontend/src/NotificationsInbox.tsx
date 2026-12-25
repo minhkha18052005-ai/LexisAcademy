@@ -140,7 +140,6 @@ export default function NotificationsInbox({ accessToken, allowedPages, onNaviga
     <section className="notifications-inbox" aria-label="Hộp thông báo">
       <div className="notifications-toolbar">
         <div>
-          <p className="action-center-note">Thông báo chỉ hiển thị cho tài khoản của bạn. Chọn thông báo để mở đúng chức năng theo vai trò.</p>
           {data && <p className="notifications-summary">{data.unreadCount} chưa đọc · {data.total} tất cả</p>}
         </div>
         <div className="action-center-heading-actions">

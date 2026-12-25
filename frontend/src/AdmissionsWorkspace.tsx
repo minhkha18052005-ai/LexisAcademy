@@ -189,7 +189,6 @@ export default function AdmissionsWorkspace({ accessToken }: { accessToken: stri
           <div><p className="eyebrow">TUYỂN SINH</p><h2 id="admissions-title">Tư vấn và theo dõi ghi danh</h2></div>
           <span className="enrollment-count">{totalLeads}</span>
         </div>
-        <p className="description">Quản lý người quan tâm, lịch tư vấn và học thử, đánh giá đầu vào, rồi nối hồ sơ với ghi danh thực tế.</p>
         {error && <p className="enrollments-error" role="alert">{error}</p>}
         {notice && <p className="success-message" role="status">{notice}</p>}
         <div className="admissions-grid">
