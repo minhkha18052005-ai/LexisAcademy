@@ -970,7 +970,6 @@ export class ClassSessionsService {
           id: true,
           _count: {
             select: {
-              records: true,
               leaveRequests: true,
               makeupRequestsAsSource: true,
               makeupRequestsAsTarget: true,
@@ -980,8 +979,11 @@ export class ClassSessionsService {
         },
       });
       if (!session) throw new NotFoundException('Không tìm thấy buổi học');
+      const markedAttendance = await transaction.attendanceRecord.count({
+        where: { sessionId: id, status: { not: null } },
+      });
       const linked =
-        session._count.records +
+        markedAttendance +
         session._count.leaveRequests +
         session._count.makeupRequestsAsSource +
         session._count.makeupRequestsAsTarget +
