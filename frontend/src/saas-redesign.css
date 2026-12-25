@@ -7599,3 +7599,9 @@ a:focus-visible {
 .payment-balance-remaining dd {
   color: var(--accent);
 }
+
+.att-status-pill.is-unmarked.is-selected {
+  background: var(--surface-muted, var(--canvas));
+  border-color: var(--border-strong, var(--border));
+  color: var(--text-secondary);
+}

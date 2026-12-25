@@ -359,11 +359,10 @@ export class AttendanceService {
 
       if (
         submittedUniqueIds.size !== submittedEnrollmentIds.length ||
-        submittedUniqueIds.size !== expectedEnrollmentIds.size ||
-        [...expectedEnrollmentIds].some((id) => !submittedUniqueIds.has(id))
+        submittedEnrollmentIds.some((id) => !expectedEnrollmentIds.has(id))
       ) {
         throw new BadRequestException(
-          'Cần gửi trạng thái cho toàn bộ học viên của buổi học',
+          'Danh sách học viên điểm danh không hợp lệ hoặc bị trùng lặp',
         );
       }
 
@@ -372,11 +371,13 @@ export class AttendanceService {
       );
 
       for (const { enrollmentId, status } of dto.records) {
+        const nextStatus = status ?? null;
+        if (priorStatus.get(enrollmentId) === nextStatus) continue;
         await transaction.attendanceRecord.update({
           where: {
             sessionId_enrollmentId: { sessionId, enrollmentId },
           },
-          data: { status },
+          data: { status: nextStatus },
         });
       }
 
@@ -386,9 +387,10 @@ export class AttendanceService {
       });
       return {
         updated,
-        changes: dto.records.filter(
-          ({ enrollmentId, status }) => priorStatus.get(enrollmentId) !== status,
-        ),
+        changes: dto.records.filter(({ enrollmentId, status }) => {
+          const nextStatus = status ?? null;
+          return nextStatus !== null && priorStatus.get(enrollmentId) !== nextStatus;
+        }),
       };
     });
     if (result.updated) {
@@ -499,8 +501,9 @@ export class AttendanceService {
     sessionId: string,
     enrollmentId: string,
     actor: AttendanceActor,
-    status: AttendanceStatus,
+    status?: AttendanceStatus | null,
   ) {
+    const nextStatus = status ?? null;
     const updated = await this.withSerializableRetry(async (transaction) => {
       const session = await transaction.classSession.findUnique({
         where: { id: sessionId },
@@ -527,8 +530,8 @@ export class AttendanceService {
 
       await transaction.attendanceRecord.upsert({
         where: { sessionId_enrollmentId: { sessionId, enrollmentId } },
-        update: { status },
-        create: { sessionId, enrollmentId, status },
+        update: { status: nextStatus },
+        create: { sessionId, enrollmentId, status: nextStatus },
       });
 
       return transaction.classSession.findUniqueOrThrow({
@@ -889,11 +892,17 @@ export class AttendanceService {
         sessionDate: matchedSession.sessionDate,
         topic: matchedSession.topic,
         checkedInAt: recordedAt,
-        message: 'Buổi học này đã được ghi nhận vắng có phép (không thay đổi trạng thái).',
+        message: 'Buổi học này bạn đã có đơn xin nghỉ được duyệt.',
       };
     }
 
-    const statusText = finalStatus === AttendanceStatus.LATE ? 'đi muộn' : 'có mặt';
+    const hhmm = new Intl.DateTimeFormat('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZone: 'Asia/Ho_Chi_Minh',
+    }).format(new Date(recordedAt));
+
     return {
       status: finalStatus,
       alreadyCheckedIn,
@@ -904,7 +913,7 @@ export class AttendanceService {
       topic: matchedSession.topic,
       checkedInAt: recordedAt,
       message: alreadyCheckedIn
-        ? `Bạn đã điểm danh (${statusText}) lớp ${enrollment.trainingClass.code} trước đó.`
+        ? `Bạn đã điểm danh lúc ${hhmm}.`
         : finalStatus === AttendanceStatus.LATE
           ? `Đã ghi nhận điểm danh đi muộn lớp ${enrollment.trainingClass.code}.`
           : `Điểm danh đúng giờ thành công lớp ${enrollment.trainingClass.code}!`,

@@ -15,7 +15,8 @@ import {
 } from './trainingClasses'
 import { downloadCsv } from './csv'
 
-const statusOptions: { value: AttendanceStatus; label: string; tone: string }[] = [
+const statusOptions: { value: AttendanceStatus | ''; label: string; tone: string }[] = [
+  { value: '', label: 'Chưa điểm danh', tone: 'unmarked' },
   { value: 'PRESENT', label: 'Có mặt', tone: 'present' },
   { value: 'LATE', label: 'Đi muộn', tone: 'late' },
   { value: 'ABSENT', label: 'Vắng', tone: 'absent' },
@@ -215,13 +216,12 @@ export default function TeacherAttendance({
     }
   }, [isCheckInOpen, selectedSessionId, fetchActiveQr, accessToken, classId, loadSessions])
 
-  const completeDraft = Boolean(
-    selectedSession?.records.length &&
-      selectedSession.records.every((record) => attendanceDraft[record.enrollmentId]),
-  )
-
+  const hasRecords = Boolean(selectedSession?.records.length)
+  const unmarkedInSession = selectedSession
+    ? selectedSession.records.filter((r) => !attendanceDraft[r.enrollmentId]).length
+    : 0
   const markedInSession = selectedSession
-    ? selectedSession.records.filter((r) => Boolean(attendanceDraft[r.enrollmentId])).length
+    ? selectedSession.records.length - unmarkedInSession
     : 0
   const checkedInCount = selectedSession
     ? selectedSession.records.filter(
@@ -291,7 +291,7 @@ export default function TeacherAttendance({
   }
 
   async function handleSaveAttendance() {
-    if (!selectedSession || !completeDraft) return
+    if (!selectedSession || !hasRecords) return
     setError('')
     setNotice('')
     setIsSaving(true)
@@ -301,7 +301,7 @@ export default function TeacherAttendance({
         selectedSession.id,
         selectedSession.records.map((record) => ({
           enrollmentId: record.enrollmentId,
-          status: attendanceDraft[record.enrollmentId] as AttendanceStatus,
+          status: (attendanceDraft[record.enrollmentId] || null) as AttendanceStatus | null,
         })),
       )
       setSessions((current) =>
@@ -311,7 +311,7 @@ export default function TeacherAttendance({
       setIsWarningsLoading(true)
       setWarningsError('')
       setWarningsRefreshKey((current) => current + 1)
-      setNotice('Đã lưu điểm danh cho buổi học.')
+      setNotice('Đã lưu điểm danh (các học viên chưa chọn vẫn giữ trạng thái Chưa điểm danh).')
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : 'Không thể lưu điểm danh')
     } finally {
@@ -360,7 +360,7 @@ export default function TeacherAttendance({
     }
   }
 
-  async function handleSelectStudentStatus(enrollmentId: string, nextStatus: AttendanceStatus) {
+  async function handleSelectStudentStatus(enrollmentId: string, nextStatus: AttendanceStatus | '') {
     if (!selectedSession) return
     if (isCheckInOpen) {
       setBusyEnrollmentId(enrollmentId)
@@ -370,7 +370,7 @@ export default function TeacherAttendance({
           accessToken,
           selectedSession.id,
           enrollmentId,
-          nextStatus,
+          nextStatus || null,
         )
         setSessions((current) =>
           current.map((session) => (session.id === updated.id ? updated : session)),
@@ -563,8 +563,8 @@ export default function TeacherAttendance({
         <div className="att-roster-card">
           <div className="att-roster-head">
             <div>
-              <strong>Danh sách điểm danh ({markedInSession}/{selectedSession.records.length} đã chọn)</strong>
-              <span className="att-roster-sub">Có mặt: {presentInSession}</span>
+              <strong>Danh sách điểm danh ({markedInSession}/{selectedSession.records.length} đã ghi nhận)</strong>
+              <span className="att-roster-sub">Có mặt: {presentInSession} · Chưa điểm danh: {unmarkedInSession}</span>
             </div>
             <div className="att-roster-actions">
               <button
@@ -576,11 +576,21 @@ export default function TeacherAttendance({
               >
                 Đánh dấu tất cả có mặt
               </button>
+              {!isCheckInOpen && unmarkedInSession > 0 && (
+                <button
+                  className="secondary-button"
+                  type="button"
+                  disabled={isClosingCheckIn || isSaving}
+                  onClick={() => void handleCloseCheckIn()}
+                >
+                  {isClosingCheckIn ? 'Đang chốt…' : 'Chốt vắng chưa điểm danh'}
+                </button>
+              )}
               <button
                 className="primary-button"
                 type="button"
                 onClick={() => void handleSaveAttendance()}
-                disabled={isCheckInOpen || !completeDraft || isSaving}
+                disabled={isCheckInOpen || !hasRecords || isSaving}
                 title={isCheckInOpen ? 'Đang mở phiên QR/Mã — bấm từng học viên để cập nhật đơn lẻ hoặc Đóng & Chốt phiên' : undefined}
               >
                 {isSaving ? 'Đang lưu…' : isCheckInOpen ? 'Đang mở QR (tự lưu đơn lẻ)' : 'Lưu điểm danh'}
@@ -594,7 +604,7 @@ export default function TeacherAttendance({
                 <tr>
                   <th style={{ width: 48 }}>#</th>
                   <th>Học viên</th>
-                  <th style={{ width: 380 }}>Trạng thái điểm danh</th>
+                  <th style={{ minWidth: 470 }}>Trạng thái điểm danh</th>
                 </tr>
               </thead>
               <tbody>

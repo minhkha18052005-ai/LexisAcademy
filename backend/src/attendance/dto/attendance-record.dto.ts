@@ -1,10 +1,11 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
   ArrayUnique,
   IsArray,
   IsEnum,
+  IsOptional,
   IsString,
   ValidateNested,
 } from 'class-validator';
@@ -15,15 +16,17 @@ export class AttendanceRecordInputDto {
   @IsString()
   enrollmentId!: string;
 
-  @ApiProperty({ enum: AttendanceStatus })
+  @ApiPropertyOptional({ enum: AttendanceStatus, nullable: true })
+  @IsOptional()
   @IsEnum(AttendanceStatus)
-  status!: AttendanceStatus;
+  status?: AttendanceStatus | null;
 }
 
 export class UpdateSingleAttendanceRecordDto {
-  @ApiProperty({ enum: AttendanceStatus })
+  @ApiPropertyOptional({ enum: AttendanceStatus, nullable: true })
+  @IsOptional()
   @IsEnum(AttendanceStatus)
-  status!: AttendanceStatus;
+  status?: AttendanceStatus | null;
 }
 
 export class SaveAttendanceRecordsDto {

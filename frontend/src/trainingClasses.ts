@@ -689,7 +689,7 @@ export async function createClassAttendanceSession(
 export async function saveClassAttendance(
   accessToken: string,
   sessionId: string,
-  records: { enrollmentId: string; status: AttendanceStatus }[],
+  records: { enrollmentId: string; status: AttendanceStatus | null }[],
 ): Promise<ClassAttendanceSession> {
   const response = await apiFetch(
     `/api/attendance/sessions/${encodeURIComponent(sessionId)}/records`,
@@ -1148,7 +1148,7 @@ export async function updateSingleAttendanceRecord(
   accessToken: string,
   sessionId: string,
   enrollmentId: string,
-  status: AttendanceStatus,
+  status: AttendanceStatus | null,
 ): Promise<ClassAttendanceSession> {
   const response = await fetchWithTimeout(
     `/api/attendance/sessions/${encodeURIComponent(sessionId)}/records/${encodeURIComponent(enrollmentId)}`,
