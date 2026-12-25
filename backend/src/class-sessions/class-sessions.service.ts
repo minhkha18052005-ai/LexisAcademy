@@ -970,20 +970,22 @@ export class ClassSessionsService {
           id: true,
           _count: {
             select: {
-              attendanceRecords: true,
+              records: true,
               leaveRequests: true,
-              makeupAbsenceRequests: true,
-              makeupTargetRequests: true,
+              makeupRequestsAsSource: true,
+              makeupRequestsAsTarget: true,
+              makeupAttendances: true,
             },
           },
         },
       });
       if (!session) throw new NotFoundException('Không tìm thấy buổi học');
       const linked =
-        session._count.attendanceRecords +
+        session._count.records +
         session._count.leaveRequests +
-        session._count.makeupAbsenceRequests +
-        session._count.makeupTargetRequests;
+        session._count.makeupRequestsAsSource +
+        session._count.makeupRequestsAsTarget +
+        session._count.makeupAttendances;
       if (linked > 0) {
         throw new ConflictException(
           'Không thể xóa buổi học đã có điểm danh hoặc đơn nghỉ/học bù. Hãy chuyển trạng thái sang Đã hủy để bảo toàn lịch sử.',
