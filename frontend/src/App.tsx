@@ -348,6 +348,36 @@ function parsePublicRoute(pathname: string): PublicRoute {
   return { view: 'not-found', path: clean }
 }
 
+const AUTH_SESSION_STORAGE_KEY = 'kltn.auth-session'
+
+function isJwtExpired(token: string): boolean {
+  try {
+    const [, payload] = token.split('.')
+    if (!payload) return true
+    const decoded = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as { exp?: number }
+    return typeof decoded.exp === 'number' && decoded.exp * 1000 <= Date.now()
+  } catch {
+    return true
+  }
+}
+
+function loadStoredSession(): { user: AuthUser; accessToken: string } | null {
+  if (typeof window === 'undefined') return null
+  try {
+    window.localStorage.removeItem(AUTH_SESSION_STORAGE_KEY)
+    const raw = window.sessionStorage.getItem(AUTH_SESSION_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { user?: AuthUser; accessToken?: string }
+    if (!parsed?.accessToken || !parsed?.user?.id || !parsed?.user?.role || isJwtExpired(parsed.accessToken)) {
+      window.sessionStorage.removeItem(AUTH_SESSION_STORAGE_KEY)
+      return null
+    }
+    return { user: parsed.user, accessToken: parsed.accessToken }
+  } catch {
+    return null
+  }
+}
+
 function App() {
   const { preference: themePreference, setPreference: setThemePreference } = useThemePreference()
   const [publicPath, setPublicPath] = useState<string>(() => {
@@ -369,7 +399,19 @@ function App() {
   const [session, setSession] = useState<{
     user: AuthUser
     accessToken: string
-  } | null>(null)
+  } | null>(() => loadStoredSession())
+
+  useEffect(() => {
+    try {
+      if (session) {
+        window.sessionStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(session))
+      } else {
+        window.sessionStorage.removeItem(AUTH_SESSION_STORAGE_KEY)
+      }
+    } catch {
+      // Ignore storage errors when private mode blocks sessionStorage.
+    }
+  }, [session])
   const [currentPage, setCurrentPage] = useState<PortalPage>('role-dashboard')
   const [openTabs, setOpenTabs] = useState<Exclude<PortalPage, 'dashboard'>[]>([])
   const [helpContextPage, setHelpContextPage] = useState<PortalPage | null>(null)
@@ -1021,6 +1063,7 @@ function App() {
           </div>
 
           <div className="header-actions">
+            <ThemeToggle preference={themePreference} onChange={setThemePreference} />
             <button
               className="header-user header-user-button"
               type="button"

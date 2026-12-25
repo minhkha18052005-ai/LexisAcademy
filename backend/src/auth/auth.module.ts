@@ -20,9 +20,11 @@ import { UsersModule } from '../users/users.module';
           throw new Error('Thiếu JWT_SECRET trong file backend/.env');
         }
 
+        const expiresIn = (configService.get<string>('JWT_EXPIRES_IN')?.trim() || '8h') as unknown as number;
+
         return {
           secret,
-          signOptions: { expiresIn: '15m' },
+          signOptions: { expiresIn },
         };
       },
     }),
