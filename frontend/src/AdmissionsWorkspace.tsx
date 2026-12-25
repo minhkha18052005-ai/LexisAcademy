@@ -252,7 +252,7 @@ export default function AdmissionsWorkspace({ accessToken }: { accessToken: stri
 
                 <section className="admission-activities" aria-labelledby="admission-activities-title">
                   <h3 id="admission-activities-title">Lịch sử tư vấn và xử lý</h3>
-                  {!selected.activities?.length ? <p className="enrollments-message">Chưa có hoạt động.</p> : <ol className="admission-activity-list">{selected.activities.map((activity) => <li key={activity.id}><div><strong>{activityLabel[activity.type]}</strong><time dateTime={activity.createdAt}>{formatDate(activity.createdAt)}</time></div><p>{activity.details}</p>{activity.scheduledAt && <small>Lịch hẹn: {formatDate(activity.scheduledAt)}</small>}{activity.actor && <small> · {activity.actor.fullName}</small>}</li>)}</ol>}
+                  {!selected.activities?.length ? <p className="enrollments-message">Chưa có hoạt động.</p> : <ol className="admission-activity-list">{selected.activities.map((activity) => <li key={activity.id}><div><strong>{activityLabel[activity.type]}</strong><time dateTime={activity.createdAt}>{formatDate(activity.createdAt)}</time></div><p>{activity.details}</p>{activity.scheduledAt && <small>Lịch hẹn: {formatDate(activity.scheduledAt)}</small>}{activity.details.startsWith('Đăng ký tư vấn qua Website') ? <small>Nguồn: Khách gửi từ Website</small> : (activity.actor && <small> · Người xử lý: {activity.actor.fullName}</small>)}</li>)}</ol>}
                 </section>
 
                 {canAddActivity && <form className="class-form admission-activity-form" onSubmit={handleActivity}>
