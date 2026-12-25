@@ -93,6 +93,8 @@ export default function SessionOperations({
   const [createEndTime, setCreateEndTime] = useState('')
   const [createTopic, setCreateTopic] = useState('')
   const [createType, setCreateType] = useState<ClassSessionType>('REGULAR')
+  const [createTeacherId, setCreateTeacherId] = useState('')
+  const [createRoomId, setCreateRoomId] = useState('')
   const [requestNotes, setRequestNotes] = useState<Record<string, string>>({})
   const [from, setFrom] = useState(addDays(todayKey(), -14))
   const [to, setTo] = useState(addDays(todayKey(), 47))
@@ -177,10 +179,14 @@ export default function SessionOperations({
         endTime: createEndTime || undefined,
         topic: createTopic.trim() || undefined,
         sessionType: createType,
+        ...(createTeacherId && { teacherId: createTeacherId }),
+        ...(createRoomId && { roomId: createRoomId }),
       })
       setNotice('Đã lên lịch buổi học thực tế.')
       setSelectedSessionId(created.id)
       setCreateTopic('')
+      setCreateTeacherId('')
+      setCreateRoomId('')
       await refresh()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Không thể lên lịch buổi học')
@@ -298,6 +304,18 @@ export default function SessionOperations({
           <label>Ngày học<input type="date" value={createDate} onChange={(event) => setCreateDate(event.target.value)} required /></label>
           <label>Giờ bắt đầu<input type="time" value={createStartTime} onChange={(event) => setCreateStartTime(event.target.value)} required /></label>
           <label>Giờ kết thúc<input type="time" value={createEndTime} onChange={(event) => setCreateEndTime(event.target.value)} required /></label>
+          <label>Giáo viên
+            <select value={createTeacherId} onChange={(event) => setCreateTeacherId(event.target.value)}>
+              <option value="">Theo phân công lớp</option>
+              {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.fullName}</option>)}
+            </select>
+          </label>
+          <label>Phòng học
+            <select value={createRoomId} onChange={(event) => setCreateRoomId(event.target.value)}>
+              <option value="">Theo phòng của lớp</option>
+              {rooms.filter(({ isActive }) => isActive).map((room) => <option key={room.id} value={room.id}>{room.code} · {room.name}</option>)}
+            </select>
+          </label>
           <label className="session-operations-form-wide">Nội dung buổi học<input value={createTopic} onChange={(event) => setCreateTopic(event.target.value)} maxLength={120} placeholder="Ví dụ: Unit 3 – Daily routines" /></label>
           <button className="primary-button" type="submit" disabled={isSaving || !createClassId}>{isSaving ? 'Đang lưu…' : 'Tạo buổi học'}</button>
         </form>
