@@ -48,6 +48,18 @@ function TeacherWorkspace({ accessToken, role }: { accessToken: string; role: Le
   const [scores, setScores] = useState<Record<string, string>>({})
   const [feedback, setFeedback] = useState<Record<string, string>>({})
   const [reloadKey, setReloadKey] = useState(0)
+  const [selectedClassId, setSelectedClassId] = useState('')
+
+  const sortedClasses = [...classes].sort(
+    (a, b) => (b.enrollments.length - a.enrollments.length) || a.code.localeCompare(b.code),
+  )
+  const activeClassId =
+    selectedClassId && sortedClasses.some((c) => c.id === selectedClassId)
+      ? selectedClassId
+      : (sortedClasses[0]?.id ?? '')
+  const visibleClasses = activeClassId
+    ? sortedClasses.filter((c) => c.id === activeClassId)
+    : sortedClasses
 
   function reload() {
     setLoading(true)
@@ -295,14 +307,27 @@ function TeacherWorkspace({ accessToken, role }: { accessToken: string; role: Le
         <div><p className="eyebrow">LMS · {role === 'TEACHER' ? 'GIẢNG DẠY' : 'ĐIỀU HÀNH'}</p><h2 id="learning-workspace-title">Học liệu và bài tập</h2></div>
         <span className="enrollment-count">{classes.length}</span>
       </div>
-      <p className="enrollments-message">Đăng tài liệu riêng cho lớp, giao bài có hạn nộp và chấm trực tiếp vào hệ thống điểm hiện có.</p>
       {error && <p className="enrollments-error" role="alert">{error}</p>}
       {notice && <p className="success-message" role="status">{notice}</p>}
-      {loading ? <p className="enrollments-message">Đang tải nội dung lớp…</p> : classes.length === 0 ? (
+      {!loading && sortedClasses.length > 1 && (
+        <div className="v2-sub-tabs" style={{ marginBottom: 14 }}>
+          {sortedClasses.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`v2-sub-tab${item.id === activeClassId ? ' is-active' : ''}`}
+              onClick={() => setSelectedClassId(item.id)}
+            >
+              {item.code} ({item.enrollments.length} HV)
+            </button>
+          ))}
+        </div>
+      )}
+      {loading ? <p className="enrollments-message">Đang tải nội dung lớp…</p> : sortedClasses.length === 0 ? (
         <p className="enrollments-message">Chưa có lớp được phân công hoặc quản lý.</p>
       ) : (
         <ul className="enrollment-list">
-          {classes.map((trainingClass) => (
+          {visibleClasses.map((trainingClass) => (
             <li className="enrollment-item" key={trainingClass.id}>
               <div className="enrollment-item-heading">
                 <div><p className="enrollment-course-code">{trainingClass.course.code} · {trainingClass.code}</p><h3>{trainingClass.name}</h3></div>
@@ -622,7 +647,6 @@ function LearnerClasses({ accessToken, role, classes, studentName, onSubmitted }
                   <div><span>Bài kiểm tra</span><strong>{classInfo.progress.quizzes.submittedCount}/{classInfo.progress.quizzes.publishedCount} đã nộp</strong><small>Theo lượt kiểm tra đã nộp</small></div>
                   <div><span>Kết quả</span><strong>{classInfo.progress.publishedGradeCount} điểm đã công bố</strong><small>Điểm nháp không được tính</small></div>
                 </div>
-                <p className="learning-progress-note">Chuyên cần tính buổi học thường đã được điểm danh; có mặt và đi muộn được tính là tham dự. Buổi học bù được theo dõi riêng.</p>
               </section>
               <section className="teacher-assessment-list" aria-label="Tài liệu lớp học">
                 <h4>Tài liệu và giáo án</h4>

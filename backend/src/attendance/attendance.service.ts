@@ -247,16 +247,6 @@ export class AttendanceService {
               );
             }
 
-            if (
-              trainingClass.weekday !== null &&
-              trainingClass.weekday !== undefined &&
-              this.toWeekday(sessionDate) !== trainingClass.weekday
-            ) {
-              throw new BadRequestException(
-                'Ngày buổi học không khớp với thứ đã xếp lịch cho lớp',
-              );
-            }
-
             const existingSession = await transaction.classSession.findFirst({
               where: { trainingClassId: classId, sessionDate },
               select: { id: true },
