@@ -64,7 +64,7 @@ export default function TeacherSessionRequests({ accessToken }: { accessToken: s
 
   const load = useCallback(async () => {
     const [sessionRows, requestRows] = await Promise.all([
-      getClassSessionsForCalendar(accessToken, { from: dateAfter(-14), to: dateAfter(62) }),
+      getClassSessionsForCalendar(accessToken, { from: dateAfter(-10), to: dateAfter(50) }),
       getMySessionChangeRequests(accessToken),
     ])
     setSessions(sessionRows)
