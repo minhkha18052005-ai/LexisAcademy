@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Header,
   Param,
@@ -206,6 +207,16 @@ export class LearningController {
     return this.learningService.createMaterial(classId, this.getActor(request), dto, storedFile);
   }
 
+  @Delete('materials/:materialId')
+  @ApiOperation({ summary: 'Xóa tài liệu học tập trong lớp được phân công' })
+  @Roles(UserRole.ADMIN, UserRole.TRAINING_STAFF, UserRole.TEACHER)
+  deleteMaterial(
+    @Param('materialId') materialId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.learningService.deleteMaterial(materialId, this.getActor(request));
+  }
+
   @Post('classes/:classId/assignments')
   @ApiOperation({ summary: 'Giáo viên tạo bài tập và đầu điểm liên kết trong lớp được phân công' })
   @Roles(UserRole.ADMIN, UserRole.TRAINING_STAFF, UserRole.TEACHER)
@@ -215,6 +226,16 @@ export class LearningController {
     @Req() request: AuthenticatedRequest,
   ) {
     return this.learningService.createAssignment(classId, this.getActor(request), dto);
+  }
+
+  @Delete('assignments/:assignmentId')
+  @ApiOperation({ summary: 'Xóa bài tập khi chưa có học viên nộp bài' })
+  @Roles(UserRole.ADMIN, UserRole.TRAINING_STAFF, UserRole.TEACHER)
+  deleteAssignment(
+    @Param('assignmentId') assignmentId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.learningService.deleteAssignment(assignmentId, this.getActor(request));
   }
 
   @Patch('assignments/:assignmentId/publish')

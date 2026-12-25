@@ -103,6 +103,14 @@ export function createLeaveRequest(
   )
 }
 
+export function deleteLeaveRequest(accessToken: string, id: string) {
+  return request<{ id: string; deleted: boolean }>(
+    `/api/leave-requests/${encodeURIComponent(id)}`,
+    accessToken,
+    { method: 'DELETE' },
+  )
+}
+
 export function getPendingLeaveRequests(accessToken: string, page = 1, pageSize = 20) {
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
   return request<LeaveRequestPage>(`/api/leave-requests/pending?${params}`, accessToken).then((result) => {

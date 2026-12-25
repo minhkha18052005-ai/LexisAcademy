@@ -364,6 +364,20 @@ export class LeaveRequestsService {
     return { id: decided.id, status: decided.status, decisionNote: decided.decisionNote, decidedAt: decided.decidedAt };
   }
 
+  async remove(actor: LeaveRequestActor, id: string) {
+    const studentIds = await this.getStudentIds(actor);
+    const leaveRequest = await this.prisma.leaveRequest.findFirst({
+      where: { id, studentId: { in: studentIds } },
+      select: { id: true, status: true },
+    });
+    if (!leaveRequest) throw new NotFoundException('Không tìm thấy đơn xin nghỉ học');
+    if (leaveRequest.status !== LeaveRequestStatus.PENDING) {
+      throw new ConflictException('Chỉ có thể xóa đơn xin nghỉ đang ở trạng thái chờ duyệt.');
+    }
+    await this.prisma.leaveRequest.delete({ where: { id: leaveRequest.id } });
+    return { id: leaveRequest.id, deleted: true };
+  }
+
   private async getStudentIds(actor: LeaveRequestActor) {
     if (actor.role === UserRole.STUDENT) return [actor.userId];
     if (actor.role !== UserRole.PARENT) {

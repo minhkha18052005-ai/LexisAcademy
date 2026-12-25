@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   createLeaveRequest,
   decideLeaveRequest,
+  deleteLeaveRequest,
   getAvailableLeaveSessions,
   getMyLeaveRequests,
   getPendingLeaveRequests,
@@ -220,6 +221,33 @@ export default function LeaveRequests({ accessToken, role }: Props) {
               {visibleRequests.map((item) => (
                 <li className="leave-request-card" key={item.id}>
                   <RequestDetails item={item} showRequester={isStaff} />
+                  {!isStaff && item.status === 'PENDING' && (
+                    <div className="leave-request-actions">
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        disabled={busy !== ''}
+                        style={{ color: '#dc2626', borderColor: '#fca5a5' }}
+                        onClick={() => {
+                          if (!window.confirm('Xóa đơn xin nghỉ đang chờ duyệt này?')) return
+                          setBusy(`DELETE:${item.id}`)
+                          setError('')
+                          setNotice('')
+                          void deleteLeaveRequest(accessToken, item.id)
+                            .then(() => {
+                              setNotice('Đã xóa đơn xin nghỉ học.')
+                              setRefreshKey((current) => current + 1)
+                            })
+                            .catch((caught: unknown) => {
+                              setError(caught instanceof Error ? caught.message : 'Không thể xóa đơn xin nghỉ')
+                            })
+                            .finally(() => setBusy(''))
+                        }}
+                      >
+                        {busy === `DELETE:${item.id}` ? 'Đang xóa…' : 'Xóa đơn'}
+                      </button>
+                    </div>
+                  )}
                   {isStaff && item.status === 'PENDING' && (
                     <>
                       <label>

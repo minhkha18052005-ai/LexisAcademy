@@ -387,6 +387,12 @@ export const saveLearningQuizAnswer = (accessToken: string, attemptId: string, q
 export const submitLearningQuizAttempt = (accessToken: string, attemptId: string) =>
   request<LearningQuizAttempt>(`/quiz-attempts/${encodeURIComponent(attemptId)}/submit`, accessToken, { method: 'POST' })
 
+export const deleteLearningMaterial = (accessToken: string, materialId: string) =>
+  request<{ id: string; deleted: boolean }>(`/materials/${encodeURIComponent(materialId)}`, accessToken, { method: 'DELETE' })
+
+export const deleteLearningAssignment = (accessToken: string, assignmentId: string) =>
+  request<{ id: string; deleted: boolean }>(`/assignments/${encodeURIComponent(assignmentId)}`, accessToken, { method: 'DELETE' })
+
 export async function downloadLearningFile(accessToken: string, path: string, filename: string) {
   const response = await apiFetch(`/api/learning${path}`, {
     headers: { Authorization: `Bearer ${accessToken}` },

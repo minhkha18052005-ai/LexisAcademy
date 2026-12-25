@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -48,6 +49,13 @@ export class LeaveRequestsController {
   @ApiOperation({ summary: 'Gửi đơn xin nghỉ cho buổi học thực tế' })
   create(@Req() request: AuthenticatedRequest, @Body() dto: CreateLeaveRequestDto) {
     return this.leaveRequestsService.create(this.getActor(request), dto);
+  }
+
+  @Delete(':id')
+  @Roles(UserRole.STUDENT, UserRole.PARENT)
+  @ApiOperation({ summary: 'Xóa đơn xin nghỉ đang chờ duyệt của bản thân hoặc của con' })
+  remove(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
+    return this.leaveRequestsService.remove(this.getActor(request), id);
   }
 
   @Get('pending')

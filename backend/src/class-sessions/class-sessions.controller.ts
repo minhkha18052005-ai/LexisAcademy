@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -98,6 +99,16 @@ export class ClassSessionsController {
     @Body() dto: UpdateClassSessionDto,
   ) {
     return this.classSessions.update(this.getActor(request), id, dto);
+  }
+
+  @Delete(':id')
+  @Roles(...managementRoles)
+  @ApiOperation({ summary: 'Xóa buổi học thực tế khi chưa phát sinh điểm danh hoặc đơn học vụ' })
+  remove(
+    @Req() request: { user?: Partial<ClassSessionActor> },
+    @Param('id') id: string,
+  ) {
+    return this.classSessions.remove(this.getActor(request), id);
   }
 
   @Patch(':id/adjustment')

@@ -5,6 +5,8 @@ import {
   createLearningAssignment,
   createLearningQuestion,
   createLearningQuiz,
+  deleteLearningAssignment,
+  deleteLearningMaterial,
   downloadLearningFile,
   getParentLearning,
   publishLearningAssignment,
@@ -217,6 +219,38 @@ function TeacherWorkspace({ accessToken, role }: { accessToken: string; role: Le
     }
   }
 
+  async function handleDeleteMaterial(materialId: string, title: string) {
+    if (!window.confirm(`Xóa tài liệu “${title}”?`)) return
+    setBusyKey(`del-mat:${materialId}`)
+    setError('')
+    setNotice('')
+    try {
+      await deleteLearningMaterial(accessToken, materialId)
+      setNotice('Đã xóa tài liệu học tập.')
+      reload()
+    } catch (caught) {
+      setError(errorMessage(caught))
+    } finally {
+      setBusyKey('')
+    }
+  }
+
+  async function handleDeleteAssignment(assignmentId: string, title: string) {
+    if (!window.confirm(`Xóa bài tập “${title}”?`)) return
+    setBusyKey(`del-asg:${assignmentId}`)
+    setError('')
+    setNotice('')
+    try {
+      await deleteLearningAssignment(accessToken, assignmentId)
+      setNotice('Đã xóa bài tập.')
+      reload()
+    } catch (caught) {
+      setError(errorMessage(caught))
+    } finally {
+      setBusyKey('')
+    }
+  }
+
   async function publishAssignment(assignmentId: string) {
     setBusyKey(`publish:${assignmentId}`)
     setError('')
@@ -296,7 +330,10 @@ function TeacherWorkspace({ accessToken, role }: { accessToken: string; role: Le
                     {(trainingClass.materials ?? []).map((material) => (
                       <li key={material.id}>
                         <div className="enrollment-item-heading"><div><strong>{material.title}</strong><p className="enrollment-class">{material.originalFilename}</p></div>
-                          <button className="secondary-button" type="button" onClick={() => void download(`/materials/${encodeURIComponent(material.id)}/file`, material.originalFilename)}>Tải tệp</button>
+                          <div className="action-center-heading-actions">
+                            <button className="secondary-button" type="button" onClick={() => void download(`/materials/${encodeURIComponent(material.id)}/file`, material.originalFilename)}>Tải tệp</button>
+                            <button className="secondary-button" type="button" disabled={busyKey === `del-mat:${material.id}`} style={{ color: '#dc2626', borderColor: '#fca5a5' }} onClick={() => void handleDeleteMaterial(material.id, material.title)}>Xóa</button>
+                          </div>
                         </div>
                         {material.description && <p className="enrollment-class">{material.description}</p>}
                       </li>
@@ -332,6 +369,7 @@ function TeacherWorkspace({ accessToken, role }: { accessToken: string; role: Le
                           <div><strong>{assignment.title}</strong><p className="enrollment-class">Hạn nộp: {displayDate(assignment.dueAt)} · tối đa {assignment.assessment.maxScore}</p></div>
                           <div className="action-center-heading-actions"><span className="status-badge">{assignment.isPublished ? 'Đã công bố' : 'Bản nháp'}</span>
                             {!assignment.isPublished && <button className="secondary-button" type="button" disabled={busyKey === `publish:${assignment.id}`} onClick={() => void publishAssignment(assignment.id)}>{busyKey === `publish:${assignment.id}` ? 'Đang công bố…' : 'Công bố'}</button>}
+                            {assignment.submissions.length === 0 && <button className="secondary-button" type="button" disabled={busyKey === `del-asg:${assignment.id}`} style={{ color: '#dc2626', borderColor: '#fca5a5' }} onClick={() => void handleDeleteAssignment(assignment.id, assignment.title)}>Xóa</button>}
                           </div>
                         </div>
                         {assignment.description && <p className="enrollment-class">{assignment.description}</p>}

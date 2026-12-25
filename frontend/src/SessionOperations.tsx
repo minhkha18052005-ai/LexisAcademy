@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import {
   createManagedClassSession,
   decideSessionChangeRequest,
+  deleteManagedClassSession,
   getActiveTeachers,
   getClassSessionHistory,
   getClassSessionsForCalendar,
@@ -246,6 +247,24 @@ export default function SessionOperations({
     }
   }
 
+  async function handleDeleteSession() {
+    if (!selectedSession) return
+    if (!window.confirm(`Xóa buổi học ngày ${dateOf(selectedSession.sessionDate)} của lớp ${selectedSession.trainingClass.code}?`)) return
+    setIsSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      await deleteManagedClassSession(accessToken, selectedSession.id)
+      setNotice('Đã xóa buổi học.')
+      setSelectedSessionId('')
+      await refresh()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Không thể xóa buổi học')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   async function toggleHistory(sessionId: string) {
     if (history[sessionId]) {
       setHistory((current) => { const next = { ...current }; delete next[sessionId]; return next })
@@ -374,6 +393,7 @@ export default function SessionOperations({
               <div className="session-operations-actions session-operations-form-wide">
                 <button className="primary-button" type="submit" disabled={isSaving || draft.reason.trim().length < 8}>{isSaving ? 'Đang lưu…' : 'Lưu thay đổi'}</button>
                 <button className="secondary-button" type="button" onClick={() => void toggleHistory(selectedSession.id)}>{history[selectedSession.id] ? 'Ẩn lịch sử' : 'Xem lịch sử'}</button>
+                <button className="secondary-button" type="button" disabled={isSaving} style={{ color: '#dc2626', borderColor: '#fca5a5' }} onClick={() => void handleDeleteSession()}>Xóa buổi học</button>
               </div>
               {history[selectedSession.id] && <ol className="session-operations-history session-operations-form-wide">
                 {history[selectedSession.id].length === 0 ? <li>Chưa có thay đổi nào.</li> : history[selectedSession.id].map((change) => (

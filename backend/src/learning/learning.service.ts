@@ -997,6 +997,50 @@ export class LearningService {
     }
   }
 
+  async deleteMaterial(materialId: string, actor: LearningActor) {
+    const material = await this.prisma.learningMaterial.findFirst({
+      where: {
+        id: materialId,
+        trainingClass: this.manageClassFilter(actor),
+      },
+      select: { id: true, storageKey: true },
+    });
+    if (!material) throw new NotFoundException('Không tìm thấy tài liệu học tập trong phạm vi quản lý');
+    await this.prisma.learningMaterial.delete({ where: { id: material.id } });
+    if (material.storageKey) {
+      await this.files.remove(material.storageKey).catch(() => undefined);
+    }
+    return { id: material.id, deleted: true };
+  }
+
+  async deleteAssignment(assignmentId: string, actor: LearningActor) {
+    const assignment = await this.prisma.learningAssignment.findFirst({
+      where: {
+        id: assignmentId,
+        trainingClass: this.manageClassFilter(actor),
+      },
+      select: {
+        id: true,
+        assessmentId: true,
+        _count: { select: { submissions: true } },
+      },
+    });
+    if (!assignment) throw new NotFoundException('Không tìm thấy bài tập trong phạm vi quản lý');
+    if (assignment._count.submissions > 0) {
+      throw new ConflictException('Không thể xóa bài tập đã có học viên nộp bài để bảo toàn dữ liệu học tập.');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.learningAssignment.delete({ where: { id: assignment.id } });
+      if (assignment.assessmentId) {
+        const resultCount = await tx.assessmentResult.count({ where: { assessmentId: assignment.assessmentId } });
+        if (resultCount === 0) {
+          await tx.classAssessment.delete({ where: { id: assignment.assessmentId } }).catch(() => undefined);
+        }
+      }
+    });
+    return { id: assignment.id, deleted: true };
+  }
+
   async createAssignment(classId: string, actor: LearningActor, dto: CreateLearningAssignmentDto) {
     const title = dto.title.trim();
     if (!title) throw new BadRequestException('Tên bài tập không được để trống');

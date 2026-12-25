@@ -961,6 +961,41 @@ export class ClassSessionsService {
     return day === 0 ? 7 : day;
   }
 
+  async remove(actor: ClassSessionActor, id: string) {
+    this.assertManager(actor);
+    return this.withSerializableRetry(async (transaction) => {
+      const session = await transaction.classSession.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          _count: {
+            select: {
+              attendanceRecords: true,
+              leaveRequests: true,
+              makeupAbsenceRequests: true,
+              makeupTargetRequests: true,
+            },
+          },
+        },
+      });
+      if (!session) throw new NotFoundException('Không tìm thấy buổi học');
+      const linked =
+        session._count.attendanceRecords +
+        session._count.leaveRequests +
+        session._count.makeupAbsenceRequests +
+        session._count.makeupTargetRequests;
+      if (linked > 0) {
+        throw new ConflictException(
+          'Không thể xóa buổi học đã có điểm danh hoặc đơn nghỉ/học bù. Hãy chuyển trạng thái sang Đã hủy để bảo toàn lịch sử.',
+        );
+      }
+      await transaction.sessionChangeRequest.deleteMany({ where: { sessionId: id } });
+      await transaction.classSessionChange.deleteMany({ where: { sessionId: id } });
+      await transaction.classSession.delete({ where: { id } });
+      return { id, deleted: true };
+    });
+  }
+
   private async withSerializableRetry<T>(operation: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       try {

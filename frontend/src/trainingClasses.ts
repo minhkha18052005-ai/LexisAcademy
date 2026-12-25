@@ -910,6 +910,18 @@ export async function createManagedClassSession(
   return (await response.json()) as ManagedClassSession
 }
 
+export async function deleteManagedClassSession(
+  accessToken: string,
+  sessionId: string,
+): Promise<{ id: string; deleted: boolean }> {
+  const response = await apiFetch(`/api/class-sessions/${encodeURIComponent(sessionId)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${accessToken}` },
+  })
+  if (!response.ok) throw new Error(await readTrainingClassError(response, 'Không thể xóa buổi học'))
+  return (await response.json()) as { id: string; deleted: boolean }
+}
+
 export async function updateManagedClassSession(
   accessToken: string,
   sessionId: string,
