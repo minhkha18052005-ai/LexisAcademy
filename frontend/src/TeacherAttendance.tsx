@@ -137,7 +137,7 @@ export default function TeacherAttendance({
     return () => { isActive = false }
   }, [accessToken, classId, warningsRefreshKey])
 
-  // Live 60-second auto-rotating QR & 6-digit code
+  // Live 60-second auto-rotating QR & 6-digit code (drift-free using server expiresAt)
   const fetchQrCode = useCallback(async (sessionId: string) => {
     setQrError('')
     try {
@@ -154,12 +154,16 @@ export default function TeacherAttendance({
     void fetchQrCode(selectedSessionId)
 
     const tickTimer = window.setInterval(() => {
-      setRemainingSeconds((prev) => {
-        if (prev <= 1) {
+      setQrData((current) => {
+        if (!current) return current
+        const left = Math.ceil((new Date(current.expiresAt).getTime() - Date.now()) / 1000)
+        if (left <= 0) {
           void fetchQrCode(selectedSessionId)
-          return 60
+          setRemainingSeconds(60)
+        } else {
+          setRemainingSeconds(Math.min(60, left))
         }
-        return prev - 1
+        return current
       })
     }, 1000)
 
@@ -388,7 +392,12 @@ export default function TeacherAttendance({
       {showQrPanel && selectedSession && (
         <div className="att-qr-card" aria-label="Mã QR và mã số điểm danh học viên">
           {qrError ? (
-            <p className="enrollments-error" role="alert">{qrError}</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
+              <p className="enrollments-error" role="alert" style={{ margin: 0 }}>{qrError}</p>
+              <button className="secondary-button" type="button" onClick={() => void fetchQrCode(selectedSession.id)}>
+                Thử lại
+              </button>
+            </div>
           ) : !qrData ? (
             <p className="enrollments-message">Đang tạo mã điểm danh…</p>
           ) : (

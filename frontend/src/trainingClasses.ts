@@ -1031,6 +1031,7 @@ export interface SessionCheckInCode {
   code: string
   qrPayload: string
   qrDataUrl: string
+  serverTime?: string
   expiresAt: string
   remainingSeconds: number
   rotationSeconds: number
@@ -1044,19 +1045,55 @@ export interface StudentCheckInResult {
   className: string
   sessionDate: string
   topic?: string | null
+  checkedInAt?: string
   message: string
+}
+
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit,
+  timeoutMs = 12_000,
+): Promise<Response> {
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    return await apiFetch(url, { ...options, signal: controller.signal })
+  } catch (caught) {
+    if (caught instanceof DOMException && caught.name === 'AbortError') {
+      throw new Error('Kết nối tới máy chủ quá thời gian chờ. Vui lòng kiểm tra mạng và thử lại.')
+    }
+    if (caught instanceof TypeError) {
+      throw new Error('Không thể kết nối tới máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.')
+    }
+    throw caught
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
+async function readCheckInApiError(response: Response, fallback: string): Promise<string> {
+  if (response.status === 401) {
+    return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục điểm danh.'
+  }
+  if (response.status === 403) {
+    return await readTrainingClassError(response, 'Bạn không có quyền điểm danh cho buổi học này.')
+  }
+  if (response.status >= 500) {
+    return 'Hệ thống đang bận hoặc gặp lỗi máy chủ (500). Vui lòng thử lại sau vài giây.'
+  }
+  return await readTrainingClassError(response, fallback)
 }
 
 export async function getSessionCheckInCode(
   accessToken: string,
   sessionId: string,
 ): Promise<SessionCheckInCode> {
-  const response = await apiFetch(
+  const response = await fetchWithTimeout(
     `/api/attendance/sessions/${encodeURIComponent(sessionId)}/check-in-code`,
     { headers: { Authorization: `Bearer ${accessToken}` } },
   )
   if (!response.ok) {
-    throw new Error(await readTrainingClassError(response, 'Không thể lấy mã điểm danh QR'))
+    throw new Error(await readCheckInApiError(response, 'Không thể lấy mã điểm danh QR'))
   }
   return (await response.json()) as SessionCheckInCode
 }
@@ -1065,13 +1102,13 @@ export async function studentCheckInAttendance(
   accessToken: string,
   code: string,
 ): Promise<StudentCheckInResult> {
-  const response = await apiFetch('/api/attendance/check-in', {
+  const response = await fetchWithTimeout('/api/attendance/check-in', {
     method: 'POST',
     headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ code }),
   })
   if (!response.ok) {
-    throw new Error(await readTrainingClassError(response, 'Không thể điểm danh bằng mã này'))
+    throw new Error(await readCheckInApiError(response, 'Không thể điểm danh bằng mã này'))
   }
   return (await response.json()) as StudentCheckInResult
 }

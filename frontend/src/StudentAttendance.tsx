@@ -5,6 +5,7 @@ import {
   studentCheckInAttendance,
   type AttendanceStatus,
   type MyAttendanceRecord,
+  type StudentCheckInResult,
 } from './trainingClasses'
 import { downloadCsv } from './csv'
 
@@ -15,12 +16,26 @@ const statusLabels: Record<AttendanceStatus, string> = {
   EXCUSED: 'Vắng có phép',
 }
 
+const QR_PAYLOAD_RE = /^LEXIS-ATT:[A-Za-z0-9_-]+:\d{6}$/
+
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('vi-VN', {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
     timeZone: 'UTC',
+  }).format(new Date(value))
+}
+
+function formatCheckInTime(value?: string) {
+  if (!value) return ''
+  return new Intl.DateTimeFormat('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
   }).format(new Date(value))
 }
 
@@ -32,6 +47,45 @@ function getStatusClass(status: AttendanceStatus | null) {
   return status
     ? `attendance-status-${status.toLowerCase()}`
     : 'attendance-status-pending'
+}
+
+/** Normalize manual or QR check-in input; returns null if format is invalid */
+function normalizeCheckInPayload(raw: string): { normalized: string | null; error?: string } {
+  const trimmed = raw.trim()
+  if (!trimmed) {
+    return { normalized: null, error: 'Vui lòng nhập mã điểm danh gồm 6 chữ số.' }
+  }
+  const upper = trimmed.toUpperCase()
+  if (upper.startsWith('LEXIS-ATT:')) {
+    const parts = trimmed.split(':').map((p) => p.trim())
+    const rebuilt = `LEXIS-ATT:${parts[1] ?? ''}:${parts[2] ?? ''}`
+    if (parts.length === 3 && QR_PAYLOAD_RE.test(rebuilt)) {
+      return { normalized: rebuilt }
+    }
+    return { normalized: null, error: 'Mã QR không đúng định dạng điểm danh của Lexis Academy.' }
+  }
+  const digits = trimmed.replace(/[\s-]+/g, '')
+  if (/^\d{6}$/.test(digits)) {
+    return { normalized: digits }
+  }
+  return { normalized: null, error: 'Mã điểm danh phải gồm đúng 6 chữ số (ví dụ: 482915).' }
+}
+
+function mapCameraError(err: unknown): string {
+  const name = err instanceof DOMException ? err.name : ''
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+    return 'Bạn đã từ chối quyền truy cập camera. Hãy cấp quyền camera trong trình duyệt hoặc chuyển sang Nhập mã 6 số.'
+  }
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+    return 'Không tìm thấy camera trên thiết bị này. Vui lòng chuyển sang tab Nhập mã 6 số.'
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError') {
+    return 'Camera đang được sử dụng bởi ứng dụng khác. Hãy đóng ứng dụng kia hoặc chuyển sang Nhập mã 6 số.'
+  }
+  if (name === 'OverconstrainedError') {
+    return 'Camera không hỗ trợ chế độ quét hiện tại. Vui lòng chuyển sang tab Nhập mã 6 số.'
+  }
+  return 'Không thể mở camera trên thiết bị này. Bạn có thể nhập trực tiếp mã 6 số từ giáo viên.'
 }
 
 export default function StudentAttendance({
@@ -47,13 +101,17 @@ export default function StudentAttendance({
   const [checkInMode, setCheckInMode] = useState<'code' | 'qr'>('code')
   const [codeInput, setCodeInput] = useState('')
   const [isCheckingIn, setIsCheckingIn] = useState(false)
-  const [checkInNotice, setCheckInNotice] = useState('')
+  const [checkInResult, setCheckInResult] = useState<StudentCheckInResult | null>(null)
   const [checkInError, setCheckInError] = useState('')
   const [cameraActive, setCameraActive] = useState(false)
   const [cameraHint, setCameraHint] = useState('')
+
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const scanTimerRef = useRef<number | null>(null)
+  const scanInFlightRef = useRef(false)
+  const submitLockRef = useRef(false)
+  const lastRejectedQrRef = useRef<{ value: string; at: number }>({ value: '', at: 0 })
 
   const loadAttendance = useCallback(async () => {
     const result = await getMyAttendance(accessToken)
@@ -83,24 +141,50 @@ export default function StudentAttendance({
       window.clearInterval(scanTimerRef.current)
       scanTimerRef.current = null
     }
+    scanInFlightRef.current = false
     if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop())
+      streamRef.current.getTracks().forEach((track) => track.stop())
       streamRef.current = null
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null
     }
     setCameraActive(false)
   }, [])
 
-  useEffect(() => () => stopCamera(), [stopCamera])
+  // Release camera on unmount, tab switch (visibilitychange), or pagehide
+  useEffect(() => {
+    function handleVisibility() {
+      if (document.hidden) stopCamera()
+    }
+    function handlePageHide() {
+      stopCamera()
+    }
+    document.addEventListener('visibilitychange', handleVisibility)
+    window.addEventListener('pagehide', handlePageHide)
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility)
+      window.removeEventListener('pagehide', handlePageHide)
+      stopCamera()
+    }
+  }, [stopCamera])
 
   const submitCheckIn = useCallback(async (rawCode: string) => {
-    const cleaned = rawCode.trim()
-    if (!cleaned) return
+    if (submitLockRef.current) return
+    const { normalized, error: validationError } = normalizeCheckInPayload(rawCode)
+    if (!normalized) {
+      setCheckInError(validationError ?? 'Mã điểm danh không hợp lệ.')
+      setCheckInResult(null)
+      return
+    }
+
+    submitLockRef.current = true
     setIsCheckingIn(true)
     setCheckInError('')
-    setCheckInNotice('')
+    setCheckInResult(null)
     try {
-      const res = await studentCheckInAttendance(accessToken, cleaned)
-      setCheckInNotice(res.message)
+      const res = await studentCheckInAttendance(accessToken, normalized)
+      setCheckInResult(res)
       setCodeInput('')
       stopCamera()
       await loadAttendance()
@@ -109,6 +193,7 @@ export default function StudentAttendance({
         caught instanceof Error ? caught.message : 'Mã điểm danh không hợp lệ hoặc đã hết hạn',
       )
     } finally {
+      submitLockRef.current = false
       setIsCheckingIn(false)
     }
   }, [accessToken, loadAttendance, stopCamera])
@@ -120,22 +205,37 @@ export default function StudentAttendance({
 
   async function startCameraScan() {
     setCheckInError('')
-    setCheckInNotice('')
+    setCheckInResult(null)
     setCameraHint('')
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraHint('Trình duyệt không hỗ trợ mở camera trực tiếp. Bạn hãy chuyển sang tab Nhập mã 6 số.')
+
+    if (!window.isSecureContext && !['localhost', '127.0.0.1'].includes(window.location.hostname)) {
+      setCameraHint('Trình duyệt yêu cầu kết nối HTTPS để bật camera trên thiết bị di động. Hãy chuyển sang tab Nhập mã 6 số.')
       return
     }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraHint('Trình duyệt hiện tại không hỗ trợ mở camera trực tiếp. Hãy chuyển sang tab Nhập mã 6 số.')
+      return
+    }
+
+    stopCamera()
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment' },
-      })
+      let stream: MediaStream
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false,
+        })
+      } catch {
+        // Fallback to any available webcam (e.g. desktop/laptop front camera)
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+      }
+
       streamRef.current = stream
       setCameraActive(true)
       window.setTimeout(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream
-          void videoRef.current.play()
+        if (videoRef.current && streamRef.current) {
+          videoRef.current.srcObject = streamRef.current
+          void videoRef.current.play().catch(() => {})
         }
       }, 60)
 
@@ -146,23 +246,42 @@ export default function StudentAttendance({
       }).BarcodeDetector
 
       if (!BarcodeDetectorCtor) {
-        setCameraHint('Trình duyệt chưa hỗ trợ tự nhận diện mã QR trên video. Bạn hãy dùng tab Nhập mã 6 số bên cạnh.')
+        setCameraHint('Trình duyệt chưa hỗ trợ tự giải mã QR trên luồng camera (hãy dùng Chrome/Edge/Cốc Cốc mới nhất hoặc chuyển sang Nhập mã 6 số).')
         return
       }
 
       const detector = new BarcodeDetectorCtor({ formats: ['qr_code'] })
       scanTimerRef.current = window.setInterval(() => {
-        if (!videoRef.current || videoRef.current.readyState < 2) return
-        void detector.detect(videoRef.current).then((codes) => {
-          const hit = codes.find((c) => c.rawValue)?.rawValue
-          if (hit) {
+        if (scanInFlightRef.current || submitLockRef.current) return
+        const video = videoRef.current
+        if (!video || video.readyState < 2) return
+
+        scanInFlightRef.current = true
+        void detector
+          .detect(video)
+          .then((codes) => {
+            const raw = codes.find((c) => c.rawValue)?.rawValue?.trim()
+            if (!raw) return
+            const { normalized } = normalizeCheckInPayload(raw)
+            if (!normalized) {
+              const now = Date.now()
+              if (lastRejectedQrRef.current.value !== raw || now - lastRejectedQrRef.current.at > 3000) {
+                lastRejectedQrRef.current = { value: raw, at: now }
+                setCameraHint('Mã QR vừa quét không thuộc hệ thống điểm danh Lexis Academy. Hãy hướng camera vào đúng mã QR của giáo viên.')
+              }
+              return
+            }
             stopCamera()
-            void submitCheckIn(hit)
-          }
-        }).catch(() => {})
+            void submitCheckIn(normalized)
+          })
+          .catch(() => {})
+          .finally(() => {
+            scanInFlightRef.current = false
+          })
       }, 450)
-    } catch {
-      setCameraHint('Không thể truy cập camera thiết bị (hoặc chưa cấp quyền). Bạn có thể nhập trực tiếp mã 6 số từ giáo viên.')
+    } catch (caught) {
+      stopCamera()
+      setCameraHint(mapCameraError(caught))
     }
   }
 
@@ -220,14 +339,14 @@ export default function StudentAttendance({
             <button
               type="button"
               className={`v2-sub-tab${checkInMode === 'code' ? ' is-active' : ''}`}
-              onClick={() => { stopCamera(); setCheckInMode('code') }}
+              onClick={() => { stopCamera(); setCameraHint(''); setCheckInMode('code') }}
             >
               Nhập mã 6 số
             </button>
             <button
               type="button"
               className={`v2-sub-tab${checkInMode === 'qr' ? ' is-active' : ''}`}
-              onClick={() => setCheckInMode('qr')}
+              onClick={() => { setCheckInError(''); setCheckInMode('qr') }}
             >
               Quét mã QR
             </button>
@@ -235,18 +354,23 @@ export default function StudentAttendance({
         </div>
 
         {checkInMode === 'code' ? (
-          <form className="att-code-form" onSubmit={(e) => void handleCodeSubmit(e)}>
+          <form className="att-code-form" onSubmit={(e) => void handleCodeSubmit(e)} noValidate>
             <input
               type="text"
               inputMode="numeric"
+              autoComplete="one-time-code"
               className="att-code-input"
               placeholder="Nhập mã 6 số (ví dụ: 482915)"
               value={codeInput}
-              onChange={(e) => setCodeInput(e.target.value)}
+              onChange={(e) => {
+                setCodeInput(e.target.value)
+                if (checkInError) setCheckInError('')
+              }}
+              disabled={isCheckingIn}
               maxLength={120}
-              required
+              aria-label="Mã điểm danh 6 chữ số"
             />
-            <button className="primary-button" type="submit" disabled={isCheckingIn || codeInput.trim().length < 6}>
+            <button className="primary-button" type="submit" disabled={isCheckingIn || !codeInput.trim()}>
               {isCheckingIn ? 'Đang xác nhận…' : 'Xác nhận điểm danh'}
             </button>
           </form>
@@ -254,25 +378,59 @@ export default function StudentAttendance({
           <div className="att-qr-scanner">
             {!cameraActive ? (
               <div className="att-qr-scanner-controls">
-                <button className="primary-button" type="button" onClick={() => void startCameraScan()}>
-                  Mở camera quét mã QR
-                </button>
-                {cameraHint && <p className="att-muted">{cameraHint}</p>}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                  <button
+                    className="primary-button"
+                    type="button"
+                    disabled={isCheckingIn}
+                    onClick={() => void startCameraScan()}
+                  >
+                    {isCheckingIn ? 'Đang xử lý…' : 'Mở camera quét mã QR'}
+                  </button>
+                  {cameraHint && (
+                    <button
+                      className="secondary-button"
+                      type="button"
+                      onClick={() => { stopCamera(); setCameraHint(''); setCheckInMode('code') }}
+                    >
+                      Chuyển sang nhập mã 6 số
+                    </button>
+                  )}
+                </div>
+                {cameraHint && <p className="att-muted" role="status">{cameraHint}</p>}
               </div>
             ) : (
               <div className="att-qr-video-box">
                 <video ref={videoRef} playsInline muted className="att-qr-video" />
-                <button className="secondary-button" type="button" onClick={stopCamera}>
-                  Tắt camera
-                </button>
-                {cameraHint && <p className="att-muted">{cameraHint}</p>}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                  <button className="secondary-button" type="button" onClick={stopCamera}>
+                    Tắt camera
+                  </button>
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={() => { stopCamera(); setCameraHint(''); setCheckInMode('code') }}
+                  >
+                    Nhập mã thủ công
+                  </button>
+                </div>
+                {cameraHint && <p className="att-muted" role="status">{cameraHint}</p>}
               </div>
             )}
           </div>
         )}
 
-        {checkInError && <p className="enrollments-error" role="alert" style={{ marginTop: 10 }}>{checkInError}</p>}
-        {checkInNotice && <p className="success-message" role="status" style={{ marginTop: 10 }}>{checkInNotice}</p>}
+        {checkInError && (
+          <p className="enrollments-error" role="alert" style={{ marginTop: 10 }}>
+            {checkInError}
+          </p>
+        )}
+        {checkInResult && (
+          <p className="success-message" role="status" style={{ marginTop: 10 }}>
+            {checkInResult.message} · Trạng thái: <strong>{statusLabels[checkInResult.status]}</strong>
+            {checkInResult.checkedInAt ? ` · Ghi nhận lúc ${formatCheckInTime(checkInResult.checkedInAt)}` : ''}
+          </p>
+        )}
       </section>
 
       {!isLoading && records.length > 0 && (

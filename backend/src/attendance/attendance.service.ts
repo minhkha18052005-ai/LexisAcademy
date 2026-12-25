@@ -3,6 +3,7 @@ import * as QRCode from 'qrcode';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   Optional,
@@ -489,7 +490,7 @@ export class AttendanceService {
       actor.role === UserRole.TEACHER &&
       session.trainingClass.teacherId !== actor.userId
     ) {
-      throw new NotFoundException('Không tìm thấy buổi học');
+      throw new ForbiddenException('Bạn không có quyền tạo mã điểm danh cho lớp này');
     }
     if (session.status === ClassSessionStatus.CANCELLED) {
       throw new BadRequestException('Không thể tạo mã điểm danh cho buổi học đã hủy');
@@ -516,6 +517,7 @@ export class AttendanceService {
       code,
       qrPayload,
       qrDataUrl,
+      serverTime: new Date(now).toISOString(),
       expiresAt: new Date(expiresAtMs).toISOString(),
       remainingSeconds: Math.max(1, Math.ceil((expiresAtMs - now) / 1000)),
       rotationSeconds: 60,
@@ -524,14 +526,17 @@ export class AttendanceService {
 
   async studentCheckIn(studentId: string, rawInput: string) {
     const trimmed = rawInput.trim();
+    const upper = trimmed.toUpperCase();
     let targetSessionId: string | null = null;
-    let submittedCode = trimmed.replace(/\s+/g, '');
+    let submittedCode = trimmed.replace(/[\s-]+/g, '');
 
-    if (trimmed.startsWith('LEXIS-ATT:')) {
+    if (upper.startsWith('LEXIS-ATT:')) {
       const parts = trimmed.split(':');
-      if (parts.length === 3 && parts[1] && /^\d{6}$/.test(parts[2])) {
-        targetSessionId = parts[1];
-        submittedCode = parts[2];
+      if (parts.length === 3 && parts[1].trim() && /^\d{6}$/.test(parts[2].trim())) {
+        targetSessionId = parts[1].trim();
+        submittedCode = parts[2].trim();
+      } else {
+        throw new BadRequestException('Định dạng mã QR điểm danh không hợp lệ');
       }
     }
 
@@ -551,10 +556,28 @@ export class AttendanceService {
       },
     });
     if (enrollments.length === 0) {
-      throw new BadRequestException('Bạn chưa có lớp học đang theo học để điểm danh');
+      throw new ForbiddenException('Bạn chưa có lớp học đang theo học để điểm danh');
     }
 
     const classIds = enrollments.map((e) => e.trainingClassId);
+
+    // If QR explicitly targets a sessionId, verify existence, cancellation, and student's access (403)
+    if (targetSessionId) {
+      const targetSession = await this.prisma.classSession.findUnique({
+        where: { id: targetSessionId },
+        select: { id: true, trainingClassId: true, status: true },
+      });
+      if (!targetSession) {
+        throw new BadRequestException('Buổi học của mã QR không tồn tại hoặc đã bị xóa');
+      }
+      if (targetSession.status === ClassSessionStatus.CANCELLED) {
+        throw new BadRequestException('Buổi học này đã bị hủy, không thể điểm danh');
+      }
+      if (!classIds.includes(targetSession.trainingClassId)) {
+        throw new ForbiddenException('Bạn không thuộc lớp học của buổi điểm danh này');
+      }
+    }
+
     const sessions = await this.prisma.classSession.findMany({
       where: {
         trainingClassId: { in: classIds },
@@ -590,7 +613,7 @@ export class AttendanceService {
 
     if (!matchedSession) {
       throw new BadRequestException(
-        'Mã điểm danh không đúng hoặc đã hết hạn (mã tự làm mới mỗi 60 giây).',
+        'Mã điểm danh không đúng hoặc đã hết hạn (mã tự làm mới mỗi 60 giây theo giờ máy chủ).',
       );
     }
 
@@ -598,16 +621,58 @@ export class AttendanceService {
       (e) => e.trainingClassId === matchedSession.trainingClassId,
     )!;
 
-    const existing = await this.prisma.attendanceRecord.findUnique({
-      where: {
-        sessionId_enrollmentId: {
-          sessionId: matchedSession.id,
-          enrollmentId: enrollment.id,
-        },
-      },
-    });
+    const checkedInAt = new Date(now).toISOString();
 
-    if (existing?.status === AttendanceStatus.EXCUSED) {
+    // Concurrency-safe idempotent upsert (handles simultaneous double-submit / P2002 race)
+    let alreadyCheckedIn = false;
+    let finalStatus: AttendanceStatus = AttendanceStatus.PRESENT;
+
+    try {
+      const result = await this.prisma.$transaction(async (tx) => {
+        const existing = await tx.attendanceRecord.findUnique({
+          where: {
+            sessionId_enrollmentId: {
+              sessionId: matchedSession.id,
+              enrollmentId: enrollment.id,
+            },
+          },
+        });
+
+        if (existing?.status === AttendanceStatus.EXCUSED) {
+          return { status: AttendanceStatus.EXCUSED, already: true };
+        }
+        if (existing?.status === AttendanceStatus.PRESENT) {
+          return { status: AttendanceStatus.PRESENT, already: true };
+        }
+
+        await tx.attendanceRecord.upsert({
+          where: {
+            sessionId_enrollmentId: {
+              sessionId: matchedSession.id,
+              enrollmentId: enrollment.id,
+            },
+          },
+          update: { status: AttendanceStatus.PRESENT },
+          create: {
+            sessionId: matchedSession.id,
+            enrollmentId: enrollment.id,
+            status: AttendanceStatus.PRESENT,
+          },
+        });
+        return { status: AttendanceStatus.PRESENT, already: false };
+      });
+      finalStatus = result.status;
+      alreadyCheckedIn = result.already;
+    } catch (caught) {
+      if (this.hasPrismaCode(caught, 'P2002')) {
+        alreadyCheckedIn = true;
+        finalStatus = AttendanceStatus.PRESENT;
+      } else {
+        throw caught;
+      }
+    }
+
+    if (finalStatus === AttendanceStatus.EXCUSED) {
       return {
         status: AttendanceStatus.EXCUSED,
         alreadyCheckedIn: true,
@@ -615,26 +680,10 @@ export class AttendanceService {
         classCode: enrollment.trainingClass.code,
         className: enrollment.trainingClass.name,
         sessionDate: matchedSession.sessionDate,
+        topic: matchedSession.topic,
+        checkedInAt,
         message: 'Buổi học này đã được ghi nhận vắng có phép.',
       };
-    }
-
-    const alreadyCheckedIn = existing?.status === AttendanceStatus.PRESENT;
-    if (!alreadyCheckedIn) {
-      await this.prisma.attendanceRecord.upsert({
-        where: {
-          sessionId_enrollmentId: {
-            sessionId: matchedSession.id,
-            enrollmentId: enrollment.id,
-          },
-        },
-        update: { status: AttendanceStatus.PRESENT },
-        create: {
-          sessionId: matchedSession.id,
-          enrollmentId: enrollment.id,
-          status: AttendanceStatus.PRESENT,
-        },
-      });
     }
 
     return {
@@ -645,6 +694,7 @@ export class AttendanceService {
       className: enrollment.trainingClass.name,
       sessionDate: matchedSession.sessionDate,
       topic: matchedSession.topic,
+      checkedInAt,
       message: alreadyCheckedIn
         ? `Bạn đã điểm danh có mặt lớp ${enrollment.trainingClass.code} trước đó.`
         : `Điểm danh thành công lớp ${enrollment.trainingClass.code}!`,
