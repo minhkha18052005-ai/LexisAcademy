@@ -353,6 +353,17 @@ export class VnpayService {
       );
     }
     const result = this.readVnpayParams(responseBody as VnpayQuery);
+    // VNPAY Sandbox returns ResponseCode 91 ("Transaction not found") or 99
+    // ("Unexpected error") without full signed fields when the user abandoned
+    // checkout without submitting. Since the 15-minute expiry already passed,
+    // finalize as FAILED so the learner/parent can retry payment cleanly.
+    if (result.vnp_ResponseCode === '91' || result.vnp_ResponseCode === '99') {
+      return (await this.finalizeVnpayPayment(
+        payment.id,
+        PaymentStatus.FAILED,
+        null,
+      )).payment;
+    }
     if (
       result.vnp_Command !== 'querydr' ||
       result.vnp_TmnCode !== configuration.tmnCode ||
