@@ -80,9 +80,29 @@ export class PaymentsService {
             }
 
             if (existingPayment) {
-              throw new ConflictException(
-                'Đăng ký này đã có giao dịch đang chờ thanh toán',
-              );
+              const isExpiredVnpay =
+                existingPayment.provider === 'VNPAY' &&
+                existingPayment.status === PaymentStatus.PENDING &&
+                Date.now() - existingPayment.createdAt.getTime() >= 15 * 60_000;
+              if (isExpiredVnpay) {
+                const cancelled = await transaction.payment.updateMany({
+                  where: {
+                    id: existingPayment.id,
+                    status: PaymentStatus.PENDING,
+                    provider: 'VNPAY',
+                  },
+                  data: { status: PaymentStatus.CANCELLED },
+                });
+                if (cancelled.count !== 1) {
+                  throw new ConflictException(
+                    'Phiếu học phí vừa được xử lý đồng thời. Vui lòng tải lại trang.',
+                  );
+                }
+              } else {
+                throw new ConflictException(
+                  'Đăng ký này đã có giao dịch đang chờ thanh toán',
+                );
+              }
             }
 
             return transaction.payment.create({

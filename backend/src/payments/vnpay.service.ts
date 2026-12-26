@@ -130,11 +130,30 @@ export class VnpayService {
               throw new ConflictException('Đăng ký này đã được thanh toán');
             }
             if (existingPayment?.provider === 'VNPAY') {
-              throw new ConflictException(
-                'Giao dịch VNPAY trước đó vẫn đang được đối soát. Hãy kiểm tra trạng thái trước khi thử lại.',
-              );
-            }
-            if (existingPayment && existingPayment.status === PaymentStatus.PENDING) {
+              const elapsedMs = Date.now() - existingPayment.createdAt.getTime();
+              if (elapsedMs < PAYMENT_EXPIRY_MS) {
+                const waitMinutes = Math.max(
+                  1,
+                  Math.ceil((PAYMENT_EXPIRY_MS - elapsedMs) / 60_000),
+                );
+                throw new ConflictException(
+                  `Giao dịch VNPAY trước đó đang chờ xác nhận. Bạn có thể thanh toán lại sau ${waitMinutes} phút.`,
+                );
+              }
+              const expiredCancel = await transaction.payment.updateMany({
+                where: {
+                  id: existingPayment.id,
+                  status: PaymentStatus.PENDING,
+                  provider: 'VNPAY',
+                },
+                data: { status: PaymentStatus.CANCELLED },
+              });
+              if (expiredCancel.count !== 1) {
+                throw new ConflictException(
+                  'Phiếu học phí vừa được xử lý đồng thời. Vui lòng tải lại trang.',
+                );
+              }
+            } else if (existingPayment && existingPayment.status === PaymentStatus.PENDING) {
               const cancelled = await transaction.payment.updateMany({
                 where: {
                   id: existingPayment.id,

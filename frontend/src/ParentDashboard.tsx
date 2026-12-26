@@ -300,14 +300,29 @@ function ParentPaymentList({
                   </button>
                 )}
                 {vnpayAvailable && payment.provider === 'VNPAY' && payment.status === 'PENDING' && (
-                  <button
-                    className="secondary-button enroll-button"
-                    type="button"
-                    disabled={busyPaymentId !== '' || busyEnrollmentId !== ''}
-                    onClick={() => onReconcile(payment.id)}
-                  >
-                    {busyPaymentId === payment.id ? 'Đang đối soát…' : 'Kiểm tra trạng thái VNPAY'}
-                  </button>
+                  <>
+                    <button
+                      className="secondary-button enroll-button"
+                      type="button"
+                      disabled={busyPaymentId !== '' || busyEnrollmentId !== ''}
+                      onClick={() => onReconcile(payment.id)}
+                    >
+                      {busyPaymentId === payment.id ? 'Đang đối soát…' : 'Kiểm tra trạng thái VNPAY'}
+                    </button>
+                    {canStillPay &&
+                      Date.now() - new Date(payment.createdAt).getTime() >= 15 * 60_000 && (
+                        <button
+                          className="primary-button enroll-button"
+                          type="button"
+                          disabled={busyPaymentId !== '' || busyEnrollmentId !== ''}
+                          onClick={() => onPay(enrollment.id)}
+                        >
+                          {busyEnrollmentId === enrollment.id
+                            ? 'Đang kết nối VNPAY…'
+                            : 'Thanh toán lại qua VNPAY Sandbox'}
+                        </button>
+                      )}
+                  </>
                 )}
               </div>
             </li>
