@@ -281,6 +281,7 @@ export class LearningController {
   @Get('materials/:materialId/file')
   @Header('Cache-Control', 'private, no-store')
   @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Access-Control-Expose-Headers', 'Content-Disposition')
   @ApiOperation({ summary: 'Tải tài liệu sau khi kiểm tra quyền lớp và quan hệ phụ huynh-học viên' })
   @Roles(UserRole.ADMIN, UserRole.TRAINING_STAFF, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
   async downloadMaterial(
@@ -293,6 +294,7 @@ export class LearningController {
   @Get('submissions/:submissionId/file')
   @Header('Cache-Control', 'private, no-store')
   @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Access-Control-Expose-Headers', 'Content-Disposition')
   @ApiOperation({ summary: 'Tải tệp bài nộp theo quyền lớp và quyền sở hữu' })
   @Roles(UserRole.ADMIN, UserRole.TRAINING_STAFF, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
   async downloadSubmission(
@@ -305,9 +307,9 @@ export class LearningController {
   private toDownload(file: { buffer: Buffer; filename: string; mimeType: string; fileSize: number }) {
     const encodedFilename = encodeURIComponent(file.filename).replace(/['()]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
     return new StreamableFile(file.buffer, {
-      type: 'application/octet-stream',
+      type: file.mimeType || 'application/octet-stream',
       disposition: `attachment; filename*=UTF-8''${encodedFilename}`,
-      length: file.fileSize,
+      length: file.buffer.length,
     });
   }
 

@@ -294,10 +294,16 @@ function TeacherWorkspace({ accessToken, role }: { accessToken: string; role: Le
   }
 
   async function download(path: string, filename: string) {
+    const key = `dl:${path}`
+    if (busyKey === key) return
+    setBusyKey(key)
+    setError('')
     try {
       await downloadLearningFile(accessToken, path, filename)
     } catch (caught) {
       setError(errorMessage(caught))
+    } finally {
+      setBusyKey((current) => (current === key ? '' : current))
     }
   }
 
@@ -356,7 +362,7 @@ function TeacherWorkspace({ accessToken, role }: { accessToken: string; role: Le
                       <li key={material.id}>
                         <div className="enrollment-item-heading"><div><strong>{material.title}</strong><p className="enrollment-class">{material.originalFilename}</p></div>
                           <div className="action-center-heading-actions">
-                            <button className="secondary-button" type="button" onClick={() => void download(`/materials/${encodeURIComponent(material.id)}/file`, material.originalFilename)}>Tải tệp</button>
+                            <button className="secondary-button" type="button" disabled={busyKey === `dl:/materials/${encodeURIComponent(material.id)}/file`} onClick={() => void download(`/materials/${encodeURIComponent(material.id)}/file`, material.originalFilename)}>{busyKey === `dl:/materials/${encodeURIComponent(material.id)}/file` ? 'Đang tải…' : 'Tải tệp'}</button>
                             <button className="secondary-button" type="button" disabled={busyKey === `del-mat:${material.id}`} style={{ color: '#dc2626', borderColor: '#fca5a5' }} onClick={() => void handleDeleteMaterial(material.id, material.title)}>Xóa</button>
                           </div>
                         </div>
@@ -406,7 +412,7 @@ function TeacherWorkspace({ accessToken, role }: { accessToken: string; role: Le
                                 <li key={submission.id}>
                                   <div className="teacher-grade-student"><strong>{submission.enrollment.student.fullName}</strong><span>Lần nộp {submission.attemptNumber} · {displayDate(submission.submittedAt)}{submission.late ? ' · Nộp trễ' : ''}</span>
                                     {submission.content && <p>{submission.content}</p>}
-                                    {submission.originalFilename && <button className="secondary-button" type="button" onClick={() => void download(`/submissions/${encodeURIComponent(submission.id)}/file`, submission.originalFilename!)}>Tải bài nộp: {submission.originalFilename}</button>}
+                                    {submission.originalFilename && <button className="secondary-button" type="button" disabled={busyKey === `dl:/submissions/${encodeURIComponent(submission.id)}/file`} onClick={() => void download(`/submissions/${encodeURIComponent(submission.id)}/file`, submission.originalFilename!)}>{busyKey === `dl:/submissions/${encodeURIComponent(submission.id)}/file` ? 'Đang tải…' : `Tải bài nộp: ${submission.originalFilename}`}</button>}
                                     {submission.grade && <span className="teacher-grade-current">{assignment.assessment.resultsPublished ? 'Điểm đã công bố' : 'Điểm chưa công bố'}: {submission.grade.score} / {assignment.assessment.maxScore}</span>}
                                   </div>
                                   <label htmlFor={`submission-score-${key}`}>Điểm</label>
@@ -544,10 +550,16 @@ function LearnerClasses({ accessToken, role, classes, studentName, onSubmitted }
   const [busyId, setBusyId] = useState('')
 
   async function download(path: string, filename: string) {
+    const key = `dl:${path}`
+    if (busyId === key) return
+    setBusyId(key)
+    setError('')
     try {
       await downloadLearningFile(accessToken, path, filename)
     } catch (caught) {
       setError(errorMessage(caught))
+    } finally {
+      setBusyId((current) => (current === key ? '' : current))
     }
   }
 
@@ -653,7 +665,7 @@ function LearnerClasses({ accessToken, role, classes, studentName, onSubmitted }
                 {classInfo.materials.length === 0 ? <EmptyState kind="materials" title="Chưa có tài liệu được đăng." compact /> : (
                   <ul className="grade-assessment-list">
                     {classInfo.materials.map((material) => (
-                      <li key={material.id}><div className="enrollment-item-heading"><div><strong>{material.title}</strong><p className="enrollment-class">{material.description || material.originalFilename}</p></div><button className="secondary-button" type="button" onClick={() => void download(`/materials/${encodeURIComponent(material.id)}/file`, material.originalFilename)}>Tải tài liệu</button></div></li>
+                      <li key={material.id}><div className="enrollment-item-heading"><div><strong>{material.title}</strong><p className="enrollment-class">{material.description || material.originalFilename}</p></div><button className="secondary-button" type="button" disabled={busyId === `dl:/materials/${encodeURIComponent(material.id)}/file`} onClick={() => void download(`/materials/${encodeURIComponent(material.id)}/file`, material.originalFilename)}>{busyId === `dl:/materials/${encodeURIComponent(material.id)}/file` ? 'Đang tải…' : 'Tải tài liệu'}</button></div></li>
                     ))}
                   </ul>
                 )}
@@ -671,7 +683,7 @@ function LearnerClasses({ accessToken, role, classes, studentName, onSubmitted }
                           <div className="learning-submission-history" key={submission.id}>
                             <p className="grade-assessment-meta">Lần nộp {submission.attemptNumber} · {displayDate(submission.submittedAt)}{submission.late ? ' · Nộp trễ' : ''}</p>
                             {submission.content && <p>{submission.content}</p>}
-                            {submission.originalFilename && <button className="secondary-button" type="button" onClick={() => void download(`/submissions/${encodeURIComponent(submission.id)}/file`, submission.originalFilename!)}>Tải tệp đã nộp</button>}
+                            {submission.originalFilename && <button className="secondary-button" type="button" disabled={busyId === `dl:/submissions/${encodeURIComponent(submission.id)}/file`} onClick={() => void download(`/submissions/${encodeURIComponent(submission.id)}/file`, submission.originalFilename!)}>{busyId === `dl:/submissions/${encodeURIComponent(submission.id)}/file` ? 'Đang tải…' : 'Tải tệp đã nộp'}</button>}
                           </div>
                         ))}
                         {role === 'STUDENT' && !assignment.grade && (

@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 
 export type IncomingLearningFile = {
   originalname: string;
@@ -93,10 +93,18 @@ export class LearningFilesService {
   }
 
   private filePath(storageKey: string) {
-    if (!/^[0-9a-f-]{36}$/i.test(storageKey)) {
+    if (
+      !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(storageKey) ||
+      storageKey.includes('..')
+    ) {
       throw new BadRequestException('Mã tệp không hợp lệ');
     }
-    return join(this.storageDirectory, storageKey);
+    const root = resolve(this.storageDirectory);
+    const target = resolve(root, storageKey);
+    if (!target.startsWith(`${root}${sep}`)) {
+      throw new BadRequestException('Đường dẫn tệp không hợp lệ');
+    }
+    return target;
   }
 
   private extensionFromFilename(filename: string) {
