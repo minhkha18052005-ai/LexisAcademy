@@ -1055,6 +1055,7 @@ function App() {
             <GlobalSearch
               accessToken={session.accessToken}
               role={session.user.role as 'ADMIN' | 'TRAINING_STAFF' | 'TEACHER' | 'STUDENT' | 'PARENT'}
+              features={availableFeatures}
               onNavigate={(page) => {
                 navigateTo(page)
                 setIsMobileNavOpen(false)

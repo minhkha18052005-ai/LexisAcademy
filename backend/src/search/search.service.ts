@@ -154,7 +154,7 @@ export class SearchService {
           enrollments: {
             some: {
               ...activeEnrollments,
-              student: { parentLinks: { some: { parentId: actor.userId } } },
+              student: { studentParentLinks: { some: { parentId: actor.userId } } },
             },
           },
         };
@@ -206,7 +206,7 @@ export class SearchService {
             {
               role: UserRole.STUDENT,
               isActive: true,
-              parentLinks: { some: { parentId: actor.userId } },
+              studentParentLinks: { some: { parentId: actor.userId } },
             },
           ],
         };

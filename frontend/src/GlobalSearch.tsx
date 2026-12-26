@@ -8,12 +8,22 @@ import {
   type GlobalSearchRole,
 } from './globalSearchData'
 import { BookIcon, ClassIcon, UserIcon } from './components/ui/Icons'
-import type { PortalPage } from './portalFeatures'
+import type { PortalFeature, PortalPage } from './portalFeatures'
 
 type Props = {
   accessToken: string
   role: GlobalSearchRole
+  features?: readonly PortalFeature[]
   onNavigate: (page: PortalPage) => void
+}
+
+function normalizeVietnamese(value: string) {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .trim()
 }
 
 function isEditableTarget(target: EventTarget | null) {
@@ -22,7 +32,7 @@ function isEditableTarget(target: EventTarget | null) {
   )
 }
 
-export default function GlobalSearch({ accessToken, role, onNavigate }: Props) {
+export default function GlobalSearch({ accessToken, role, features = [], onNavigate }: Props) {
   const [isOpen, setIsOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
@@ -35,6 +45,15 @@ export default function GlobalSearch({ accessToken, role, onNavigate }: Props) {
   const dialogRef = useRef<HTMLElement>(null)
   const wasOpenRef = useRef(false)
   const normalizedQuery = query.trim()
+  const normSearch = normalizeVietnamese(normalizedQuery)
+  const matchedFeatures = normSearch.length >= 1
+    ? features
+        .filter((f) => {
+          const hay = normalizeVietnamese(`${f.title} ${f.description} ${f.group} ${f.page}`)
+          return hay.includes(normSearch)
+        })
+        .slice(0, 6)
+    : []
 
   useEffect(() => {
     const openSearch = (event: globalThis.KeyboardEvent) => {
@@ -203,17 +222,49 @@ export default function GlobalSearch({ accessToken, role, onNavigate }: Props) {
             </form>
 
             <div className="global-search-results" aria-live="polite" aria-busy={isLoading}>
+              {matchedFeatures.length > 0 && (
+                <>
+                  <div className="global-search-meta">
+                    <span>Chức năng nhanh ({matchedFeatures.length})</span>
+                  </div>
+                  <ul className="global-search-list" style={{ marginBottom: 8 }}>
+                    {matchedFeatures.map((feature) => (
+                      <li key={`feature:${feature.page}`}>
+                        <button
+                          type="button"
+                          className="global-search-result"
+                          onClick={() => openTarget(feature.page)}
+                        >
+                          <span className="global-search-result-icon" aria-hidden="true">
+                            <BookIcon />
+                          </span>
+                          <span className="global-search-result-copy">
+                            <span className="global-search-result-type">Chức năng</span>
+                            <strong>{feature.title}</strong>
+                            <span>{feature.description}</span>
+                          </span>
+                          <span className="global-search-result-action">Mở ngay <span aria-hidden="true">→</span></span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
               {normalizedQuery.length < 2 ? (
-                <p className="global-search-hint">Nhập ít nhất 2 ký tự để tìm lớp, khóa học hoặc hồ sơ bạn được phép xem.</p>
+                matchedFeatures.length === 0 ? (
+                  <p className="global-search-hint">Nhập tên chức năng (ví dụ: điểm danh, học phí, lịch học) hoặc ít nhất 2 ký tự để tìm lớp, khóa học, học viên.</p>
+                ) : null
               ) : isLoading ? (
-                <p className="global-search-hint">Đang tìm kiếm…</p>
+                <p className="global-search-hint">Đang tìm kiếm dữ liệu…</p>
               ) : error ? (
                 <div className="global-search-message is-error" role="alert">
                   <span>{error}</span>
                   <button type="button" onClick={() => setRetryKey((current) => current + 1)}>Thử lại</button>
                 </div>
               ) : results && results.total === 0 ? (
-                <p className="global-search-hint">Không tìm thấy kết quả phù hợp trong phạm vi tài khoản này.</p>
+                matchedFeatures.length === 0 ? (
+                  <p className="global-search-hint">Không tìm thấy kết quả phù hợp trong phạm vi tài khoản này.</p>
+                ) : null
               ) : results ? (
                 <>
                   <div className="global-search-meta">

@@ -2632,7 +2632,7 @@
 .global-search-dialog {
   display: flex;
   width: min(720px, 100%);
-  max-height: min(760px, calc(100svh - 40px));
+  max-height: min(640px, calc(100svh - 120px));
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--border);
