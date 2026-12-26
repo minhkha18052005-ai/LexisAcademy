@@ -169,7 +169,7 @@ export default function RoleDashboard({ accessToken, role, onNavigate }: RoleDas
         const [enrollRes, payRes, classRes, balancesRes, admRes] = await Promise.allSettled([
           getPendingEnrollmentPage(accessToken, { page: 1, pageSize: 5 }),
           getPendingOfflinePaymentsPage(accessToken, { page: 1, pageSize: 1 }),
-          getManagedTrainingClassPage(accessToken, { page: 1, pageSize: 6 }),
+          getManagedTrainingClassPage(accessToken, { page: 1, pageSize: 50 }),
           getTuitionBalancesReport(accessToken, { page: 1, pageSize: 50 }),
           getAdmissionsReport(accessToken, ninetyDaysAgoIso, todayIso),
         ])
@@ -199,11 +199,18 @@ export default function RoleDashboard({ accessToken, role, onNavigate }: RoleDas
           })
         }
         if (classRes.status === 'fulfilled') {
-          setStaffRecentClasses(classRes.value.items.slice(0, 6))
+          const allClasses = classRes.value.items
+          const activeOrOpenCount = allClasses.filter(
+            (c) => c.status === 'OPEN' || c.status === 'IN_PROGRESS',
+          ).length
+          const completedCount = Math.max(0, classRes.value.total - activeOrOpenCount)
+          setStaffRecentClasses(allClasses.slice(0, 6))
           nextKpis.push({
-            label: 'Lớp đào tạo',
-            value: String(classRes.value.total),
-            meta: 'Lịch học, phòng & phân công',
+            label: 'Lớp đang mở & đào tạo',
+            value: String(activeOrOpenCount),
+            meta: completedCount > 0
+              ? `Tổng ${classRes.value.total} lớp (${completedCount} đã hoàn thành)`
+              : 'Lịch học, phòng & phân công',
             tone: 'primary',
             actionPage: 'staff-classes',
             actionLabel: 'Điều phối lớp',
