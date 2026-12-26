@@ -159,6 +159,7 @@ function ParentPaymentList({
   busyEnrollmentId,
   busyPaymentId,
   onPay,
+  onCreateOffline,
   onCreateVietqr,
   onOpenVietqr,
   onReconcile,
@@ -169,6 +170,7 @@ function ParentPaymentList({
   busyEnrollmentId: string
   busyPaymentId: string
   onPay: (enrollmentId: string, bankCode?: VnpayBankCode) => void
+  onCreateOffline: (child: ParentChild, enrollment: ParentChild['enrollments'][number]) => void
   onCreateVietqr: (child: ParentChild, enrollment: ParentChild['enrollments'][number]) => void
   onOpenVietqr: (target: ActiveParentVietqr) => void
   onReconcile: (paymentId: string) => void
@@ -205,14 +207,22 @@ function ParentPaymentList({
               <p className="enrollment-class">{enrollment.trainingClass.course.name}</p>
               {breakdown && <ParentBalanceStrip breakdown={breakdown} />}
               <div className="payment-action-row">
+                <button
+                  className="primary-button enroll-button"
+                  type="button"
+                  disabled={busyEnrollmentId !== '' || busyPaymentId !== ''}
+                  onClick={() => onCreateOffline(child, enrollment)}
+                >
+                  {busyEnrollmentId === enrollment.id ? 'Đang tạo phiếu…' : 'Tạo phiếu thanh toán tại trung tâm'}
+                </button>
                 {vietqrEnabled && (
                   <button
-                    className="primary-button enroll-button"
+                    className="secondary-button enroll-button"
                     type="button"
                     disabled={busyEnrollmentId !== '' || busyPaymentId !== ''}
                     onClick={() => onCreateVietqr(child, enrollment)}
                   >
-                    {busyEnrollmentId === enrollment.id ? 'Đang tạo mã QR…' : 'Thanh toán bằng mã VietQR'}
+                    {busyEnrollmentId === enrollment.id ? 'Đang tạo mã QR…' : 'Chuyển khoản VietQR'}
                   </button>
                 )}
                 <button
@@ -476,6 +486,29 @@ export default function ParentDashboard({
     }
   }
 
+  async function handleCreateParentOffline(
+    child: ParentChild,
+    enrollment: ParentChild['enrollments'][number],
+  ) {
+    setBusyEnrollmentId(enrollment.id)
+    setPaymentActionError('')
+    setPaymentActionNotice('')
+    try {
+      await createPayment(accessToken, enrollment.id)
+      const updatedChildren = await getMyChildren(accessToken)
+      setChildren(updatedChildren)
+      setPaymentActionNotice(
+        `Đã tạo phiếu thanh toán tại trung tâm cho ${child.fullName}. Vui lòng thanh toán tại quầy hoặc chuyển khoản để nhân viên xác nhận.`,
+      )
+    } catch (caughtError: unknown) {
+      setPaymentActionError(
+        caughtError instanceof Error ? caughtError.message : 'Không thể tạo phiếu thanh toán',
+      )
+    } finally {
+      setBusyEnrollmentId('')
+    }
+  }
+
   async function handleCreateParentVietqr(
     child: ParentChild,
     enrollment: ParentChild['enrollments'][number],
@@ -619,6 +652,9 @@ export default function ParentDashboard({
                       busyEnrollmentId={busyEnrollmentId}
                       busyPaymentId={busyPaymentId}
                       onPay={handleVnpayPayment}
+                      onCreateOffline={(selectedChild, enrollment) =>
+                        void handleCreateParentOffline(selectedChild, enrollment)
+                      }
                       onCreateVietqr={(selectedChild, enrollment) =>
                         void handleCreateParentVietqr(selectedChild, enrollment)
                       }
